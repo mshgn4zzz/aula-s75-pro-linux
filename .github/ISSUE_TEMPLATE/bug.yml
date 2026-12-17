@@ -1,0 +1,39 @@
+name: Report a bug
+description: Help reproduce a problem in S75 Studio
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Russian and English reports are welcome. Never attach raw input events or private macro files.
+  - type: input
+    id: version
+    attributes:
+      label: S75 Studio version
+      description: Run `s75-studio --version`.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Linux distribution, desktop and display server
+      placeholder: Fedora, KDE Plasma, Wayland
+  - type: input
+    id: keyboard
+    attributes:
+      label: Keyboard model, firmware if known, and USB connection
+      placeholder: AULA S75 Pro, wired USB
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps and expected behavior
+      description: Which tab, effect, button or shortcut did you use? What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include the exact error text. For USB issues, include the output of `s75-studio --diagnose`. Remove personal details before posting.
+    validations:
+      required: true

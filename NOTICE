@@ -1,0 +1,22 @@
+S75 Studio for Linux
+Copyright 2026 S75 Studio contributors
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This is an independent, modified edition of AULA Studio for Linux 0.5.1
+by CESRB Creative LLC. Upstream revision ae1fa62b335ec758d77024a7fe4bec755c7a356b
+https://github.com/CESRB-Creative-LLC/aula-linux
+
+USB protocol and encoders adapted from livvaa/AulaToolkit (GPL-3.0-or-later).
+https://github.com/livvaa/AulaToolkit
+
+Additional protocol reference by tahmidxp96 (0BSD OR MIT).
+https://github.com/tahmidxp96/aula-s75-pro-web-driver
+
+Modified 2026-12-17. This version changes the desktop UI, Linux integration,
+USB transport, live RGB rendering, per-key editor, profile storage, media
+processing, documentation, tests and packaging.
+
+AULA and S75 Pro identify the supported hardware. This project is not
+affiliated with AULA or endorsed by the upstream authors. No firmware or
+vendor application is included. This software comes without warranty.
+See LICENSE for the GNU General Public License, version 3 or later.
