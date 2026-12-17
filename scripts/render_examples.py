@@ -14,6 +14,7 @@ def render(language: str, animate: bool):
 
     from s75 import app
     from s75.device import usb
+    from s75.pages.still import StillDialog
     from s75.rgb.palette import GARLAND
     from s75.rgb.presets import studio_profile
     from s75.storage import DATA
@@ -59,8 +60,21 @@ def render(language: str, animate: bool):
         lights.touches.clear()
         save("per-key")
 
+        for color in ("#51bcff", "#42f9ab", "#ffcd48", "#f84776", "#2f7ae4"):
+            editor.picker.bar.add.click()
+            editor.set_color(color)
+        editor.pick_target(3)
+        save("eight-colors")
+
         lights.use_studio_profile(studio_profile(GARLAND))
         save("garland", 1.71)
+        dialog = StillDialog(lights, lights.frame(1.71), lights.stream_scene(), 1.71)
+        dialog.show()
+        dialog.timeline.setValue(42)
+        gui.processEvents()
+        if not dialog.grab().save(str(OUTPUT / f"still-{language}.png")):
+            raise OSError("Could not save frame dialog image")
+        dialog.reject()
         if animate:
             window.resize(980, 672)
             frames = []

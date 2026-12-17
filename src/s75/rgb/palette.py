@@ -47,6 +47,21 @@ def next_color(stops: Sequence[RGB]) -> RGB:
     return next((color for color in ACCENTS if color not in stops), ACCENTS[0])
 
 
+def expand_palette(primary: RGB, additional: Palette, count: int) -> Palette:
+    if not 2 <= count <= MAX_COLORS:
+        raise ValueError("Invalid color count")
+    if not additional:
+
+        def distance(color: RGB) -> int:
+            return sum((a - b) ** 2 for a, b in zip(primary, color, strict=True))
+
+        additional = (max(GARLAND_COLORS, key=distance),)
+    colors = (primary, *additional)
+    while len(colors) < count:
+        colors = (*colors, next_color(colors))
+    return colors
+
+
 def reordered(stops: Palette, source: int, target: int) -> Palette:
     items = list(stops)
     items.insert(target, items.pop(source))

@@ -19,6 +19,7 @@ from s75.rgb.palette import (
 from s75.rgb.render import BLACK, effect
 
 REACTIVE = {2, 3, 13, 14, 15}
+PULSE_SECONDS = (1.55, 1.28, 1.00, 0.79, 0.57, 0.39)
 DIRECTIONAL = {10, 11, 12, 16, 18}
 DIRECTIONS = (tr("Left"), tr("Right"), tr("Up"), tr("Down"))
 CENTERS = {k: (r.center().x() / 56, r.center().y() / 56) for k, r in RECTS.items()}
@@ -74,7 +75,7 @@ class KeyEffect:
 
 
 def _pulse(index, fx, now, hits):
-    duration = (1.55, 1.28, 1.00, 0.79, 0.57, 0.39)[fx.speed]
+    duration = PULSE_SECONDS[fx.speed]
     mode = fx.mode
     if mode in (2, 3):
         age = now - hits.get(index, -float("inf"))
@@ -103,6 +104,15 @@ def _pulse(index, fx, now, hits):
             amplitude *= 1 - age
         level = max(level, amplitude)
     return level
+
+
+def _pulse_color(primary: RGB, fx: KeyEffect, age: float, power: float) -> Channels:
+    if fx.mode in (2, 3):
+        elapsed = age / PULSE_SECONDS[fx.speed]
+        position = (elapsed if fx.mode == 2 else 1 - elapsed) / 0.70
+    else:
+        position = (1 - power) / 0.75
+    return sample((primary, *fx.additional), position, loop=False)
 
 
 class Scene:
@@ -149,13 +159,13 @@ class Scene:
             active: Channels = primary
             events = by_mode.get(fx.mode, {})
             power = _pulse(i, fx, t, events)
+            if power <= 0:
+                continue
             if fx.rainbow:
                 hue = (i * 0.618 + events.get(i, 0) * 0.28) % 1
                 active = rainbow_color(hue)
             elif fx.extra:
-                active = sample(
-                    (primary, *fx.additional), t * (0.10 + fx.speed * 0.05) + i * 0.075
-                )
+                active = _pulse_color(primary, fx, t - events.get(i, -float("inf")), power)
             elif fx.secondary is not None:
                 active = blend(primary, fx.secondary, min(1.0, 1.6 * (1 - power)))
             out[i] = scaled(active, power, self.brightness)

@@ -17,8 +17,9 @@ from s75.i18n import tr
 from s75.layout import FN, KEYS
 from s75.pages.inspector import KeyEditor
 from s75.pages.presets import PresetPanel
+from s75.pages.still import choose_frame
 from s75.rgb.names import BAR
-from s75.rgb.palette import GARLAND
+from s75.rgb.palette import GARLAND, MAX_COLORS
 from s75.rgb.player import MixPlayer
 from s75.rgb.presets import gradient, studio_profile
 from s75.rgb.profiles import DEFAULT, read_profile, rgb_profile, validate
@@ -68,6 +69,7 @@ class Lights(QWidget):
         self._slider_recorded = False
         self._brightness = 5
         self.snapshot = None
+        self.pending_frame = None
         self.started = time.monotonic()
         root = col(self, gap=10)
         head = row()
@@ -76,6 +78,14 @@ class Lights(QWidget):
         )
         head.addLayout(controls)
         head.addStretch()
+        self.still = button(
+            tr("Still frame"),
+            self.freeze_frame,
+            "quiet",
+            "camera",
+            tr("Choose one frame to store for wireless use. Live playback will stop."),
+        )
+        head.addWidget(self.still)
         self.read = button(
             tr("Read colors"),
             self.capture,
@@ -383,6 +393,12 @@ class Lights(QWidget):
             else:
                 self.stop_preview.set()
         self.refresh_action()
+        self.update_hint()
+        self.autosave.start()
+        self.render_preview()
+        self.update_animation()
+
+    def update_hint(self):
         if self.zone == 0:
             text = self.presets.hint()
             if self.running and self.playing_zone == 0:
@@ -391,6 +407,12 @@ class Lights(QWidget):
             text = tr("Ctrl + click adds a key to the selection.")
             if self.running and self.playing_zone == 1:
                 text = tr("Edits are live. Press Esc to stop.")
+            elif self.editor.selection and self.editor.count == MAX_COLORS:
+                text = tr("8 colors. Drag to reorder or double-click to edit.")
+            elif self.editor.selection and self.editor.count == 2:
+                text = tr("Press + to add another color.")
+            elif self.editor.selection and self.editor.count > 2:
+                text = tr("Select a color to edit. + adds one, − removes it.")
             elif self.effects:
                 text = tr("Animation plays over USB while Studio is open.")
             elif self.colors:
@@ -405,12 +427,10 @@ class Lights(QWidget):
         if self.zone != 1:
             self.hint.setAlignment(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft)
         self.hint.setText(text)
-        self.autosave.start()
-        self.render_preview()
-        self.update_animation()
 
     def refresh_action(self):
         mixed = self.stream_scene()
+        self.update_still_button()
         if self.running:
             title, glyph, tip = (
                 tr("Stop playback"),
@@ -433,6 +453,51 @@ class Lights(QWidget):
         self.apply.setAccessibleName(title)
         set_symbol(self.apply, glyph, "action")
         self.apply.setToolTip(tip)
+
+    def update_still_button(self):
+        scene = self.stream_scene()
+        same_zone = not self.running or self.zone == self.playing_zone
+        self.still.setVisible(bool(scene and scene.groups and same_zone))
+        available = self.host.worker is None or (
+            self.running and not self.stop_preview.is_set()
+        )
+        self.still.setEnabled(bool(self.host.connected and available))
+
+    def freeze_frame(self):
+        scene = self.stream_scene()
+        if not (scene and scene.groups and self.still.isEnabled()) or self.previewing:
+            return
+        frame = self.board.colors.copy()
+        if frame.keys() != KEYS.keys():
+            return
+        request = (frame, scene, time.monotonic() - self.started, self.host.revision)
+        if self.running:
+            self.pending_frame = request
+            self.stop_preview.set()
+            self.update_still_button()
+        else:
+            self.choose_still(*request)
+
+    def choose_still(self, frame, scene, instant, revision):
+        if self.host.closing or not self.host.connected or self.host.revision is not revision:
+            return
+        selected = choose_frame(self, frame, scene, instant)
+        if not selected or self.host.closing:
+            return
+        self.host.detect()
+        if not self.host.connected or self.host.revision is not revision:
+            self.host.message(tr("USB connection changed. The frame was not written."), True)
+            return
+        upload = LightUpload.static(selected, 5)
+
+        def done(colors):
+            self.snapshot = colors
+            if colors == selected:
+                self.host.message(tr("Frame saved. All 80 colors matched."))
+            else:
+                self.host.message(tr("Frame sent. Couldn’t verify all 80 colors."), True)
+
+        self.host.run(tr("Writing lighting…"), upload.send, done)
 
     def update_animation(self):
         playing = self.running and self.zone == self.playing_zone
@@ -485,6 +550,7 @@ class Lights(QWidget):
         return self.colors.copy(), self.effects.copy(), self.paint_bright.slider.value()
 
     def _restore_paint(self, state):
+        self.editor.saved_colors.clear()
         self.colors, self.effects, brightness = state
         self.touches.clear()
         self.paint_bright.slider.blockSignals(True)
@@ -689,6 +755,7 @@ class Lights(QWidget):
         if self.host.worker or self.zone == 2:
             return
         self.stop_preview.clear()
+        self.pending_frame = None
         player = None
         self.playing_zone = self.zone
         scene = self.stream_scene()
@@ -708,6 +775,10 @@ class Lights(QWidget):
                 return c.preview(frames, stop, report)
 
         def done(result):
+            pending, self.pending_frame = self.pending_frame, None
+            if pending and result.restored in ("static", "effect", "snapshot"):
+                self.choose_still(*pending)
+                return
             if result.restored == "changed":
                 self.host.message(
                     tr("The profile changed on the keyboard. Kept the new settings.")

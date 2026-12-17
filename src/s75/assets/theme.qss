@@ -153,7 +153,12 @@ QPushButton#chip:checked {background: $tint; color: $focus; border-color: $accen
 QPushButton#small {background: transparent; color: $muted; border: 1px solid transparent;}
 QPushButton#small:hover, QPushButton#small:focus {background: $hover; border-color: $border;}
 QFrame#stop {background: $field; border: 1px solid $border; border-radius: 5px;}
-QFrame#stop[current="true"] {border-color: $accent; background: $tint;}
+QWidget#colorControls QPushButton#chip {
+    padding: 0 7px;
+    min-height: 0;
+    font-size: 13px;
+    border-radius: 5px;
+}
 QFrame#stop:hover {border-color: $subtle;}
 QLineEdit#keyHex {min-height: 0; padding: 0; border: none; font-size: 13px; font-weight: 570; background: transparent;}
 QFrame#keyEditor QPushButton#example {padding: 0 12px; min-height: 29px; font-size: 13px;}

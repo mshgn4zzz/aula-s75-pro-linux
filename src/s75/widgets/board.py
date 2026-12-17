@@ -105,18 +105,20 @@ class Keyboard(QWidget):
             light = QColor(*rgb)
             light.setAlpha(63)
             p.setPen(QPen(light, 2.7))
-            light.setAlpha(32)
+            light.setAlpha(92 if chosen else 32)
             p.setBrush(light)
             p.drawRoundedRect(rect, 5.8, 5.8)
             light.setAlpha(215)
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(light)
-            p.drawRoundedRect(EDGE[index], 1.6, 1.6)
+            edge = EDGE[index]
+            p.drawRoundedRect(edge.adjusted(0, -2.0, 0, -0.5) if chosen else edge, 1.6, 1.6)
             shade = QColor(*(min(255, round(148 + channel * 0.58)) for channel in rgb))
         else:
             shade = QColor("#c5cad5")
         if chosen or hovered:
-            p.setBrush(QColor(238, 244, 255, 30 if hovered else 22))
+            tint = 30 if hovered else 22
+            p.setBrush(QColor(238, 244, 255, 6 if lit and chosen else tint))
             p.setPen(QPen(QColor("#bdceff"), 1.8) if hovered else Qt.PenStyle.NoPen)
             p.drawRoundedRect(face, 4.5, 4.5)
             shade = QColor("#ffffff")

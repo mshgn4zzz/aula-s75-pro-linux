@@ -24,6 +24,12 @@ A feature report has a zero report ID and 64 payload bytes. Command bytes start 
 | `17`, `28` | Keyboard settings and local clock. |
 | `72` | Start a display transfer. Pixel data uses the dedicated interface. |
 
+## Live lighting and the receiver
+
+The desktop editor uses the wired HID feature reports for live lighting. The 2.4 GHz receiver uses a different transport. A saved per-key color block is a persistent write. Repeating that operation to animate a scene would cause repeated writes to device memory. Studio never uses that method. See the [AULA Toolkit connection table](https://github.com/livvaa/AulaToolkit#what-works-over-which-connection) and the [S75 Pro packet layouts](https://github.com/tahmidxp96/aula-s75-pro-web-driver/blob/e67a48a001c4ff02f72308f7ce9942de96a1fb01/src/protocol/s75pro/perkey.ts).
+
+**Still frame** is available for timed scenes. The initial frame is copied from the rendered keyboard. Stopping a live stream happens before the dialog opens. The timeline samples the scene locally, without reading keypresses. Confirming sends a single static layout over the cable. The frame already includes master brightness. After sending, Studio compares all 80 colors with a readback. The editor keeps the animation and both lighting drafts.
+
 ## Preview and restoration
 
 An ordinary preview starts by capturing all 80 colors and inspecting the saved effect. A live palette uses five 64-byte reports per frame when possible. The conservative path uses eight. A refusal can trigger fallback. Missing data, ambiguous replies and incomplete frames do not justify an extra end command. Live playback stops at a frame boundary.

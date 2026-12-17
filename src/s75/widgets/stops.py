@@ -1,5 +1,5 @@
 from PySide6.QtCore import QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtGui import QBrush, QColor, QPainter, QPen
 from PySide6.QtWidgets import QAbstractButton, QSizePolicy, QWidget
 
 from s75.i18n import tr
@@ -10,6 +10,7 @@ from s75.widgets.theme import colors
 
 class StopButton(QAbstractButton):
     moved = Signal(int, int)
+    edit = Signal(int)
 
     def __init__(self, index: int):
         super().__init__()
@@ -19,7 +20,15 @@ class StopButton(QAbstractButton):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.setMinimumSize(15, 20)
+        self.setMinimumSize(20, 20)
+
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.setDown(False)
+            self.edit.emit(self.index)
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
 
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -34,6 +43,10 @@ class StopButton(QAbstractButton):
         super().mouseReleaseEvent(event)
 
     def keyPressEvent(self, event):
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self.edit.emit(self.index)
+            event.accept()
+            return
         if event.modifiers() == Qt.KeyboardModifier.AltModifier and event.key() in (
             Qt.Key.Key_Left,
             Qt.Key.Key_Right,
@@ -49,29 +62,31 @@ class StopButton(QAbstractButton):
         with QPainter(self) as painter:
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             rect = QRectF(self.rect())
-            color = QColor(*self.value) if self.value else QColor(colors["border"])
+            color = QColor(*self.value) if self.value else QColor(colors["field"])
             painter.setPen(QPen(QColor(0, 0, 0, 42), 1))
-            painter.setBrush(color)
-            painter.drawRoundedRect(rect.adjusted(3, 3, -3, -3), 4, 4)
+            if self.value is not None:
+                painter.setBrush(color)
+            else:
+                painter.setBrush(QBrush(QColor(colors["border"]), Qt.BrushStyle.BDiagPattern))
+                painter.setPen(QPen(QColor(colors["border"]), 1))
+            painter.drawRoundedRect(rect.adjusted(2.5, 2.5, -2.5, -2.5), 4, 4)
             if selected or self.hasFocus() or self.underMouse():
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 role = "ink" if selected else "focus"
                 painter.setPen(QPen(QColor(colors[role]), 1.6))
                 painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), 6, 6)
-            if selected:
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QColor("white" if color.lightness() < 137 else "#141720"))
-                painter.drawEllipse(rect.center(), 2.4, 2.4)
-
-
-def add_button():
-    item = button("+", style="adjust", tip=tr("Add color"))
-    item.setFixedWidth(25)
-    return item
+            font = self.font()
+            font.setBold(True)
+            font.setPixelSize(12)
+            painter.setFont(font)
+            intensity = 0.299 * color.red() + 0.587 * color.green() + 0.114 * color.blue()
+            painter.setPen(QColor("white" if intensity < 131 else "#10141a"))
+            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, str(self.index + 1))
 
 
 class StopBar(QWidget):
     selected = Signal(int)
+    edit = Signal()
     added = Signal()
     removed = Signal()
     moved = Signal(int, int)
@@ -84,16 +99,21 @@ class StopBar(QWidget):
             item = StopButton(index)
             item.clicked.connect(lambda _, i=index: self.selected.emit(i))
             item.moved.connect(self.move_stop)
+            item.edit.connect(self.edit_stop)
             line.addWidget(item, 1)
             self.items.append(item)
-        self.add = add_button()
+        self.add = button("+", style="adjust", tip=tr("Add color"))
         self.add.clicked.connect(self.added)
         self.remove = button("−", style="adjust", tip=tr("Remove selected color"))
-        self.remove.setFixedWidth(25)
         self.remove.clicked.connect(self.removed)
         for control in (self.add, self.remove):
+            control.setFixedWidth(32)
             control.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
             line.addWidget(control)
+
+    def edit_stop(self, index):
+        self.selected.emit(index)
+        self.edit.emit()
 
     def move_stop(self, source, target):
         if 0 <= target < len(self.items) and not self.items[target].isHidden():
@@ -108,7 +128,11 @@ class StopBar(QWidget):
                 code = QColor(*value).name().upper() if value else tr("Mixed")
                 tip = tr("Color {index}  ·  {code}", index=index + 1, code=code)
                 item.value = value
-                item.setToolTip(tip + "\n" + tr("Drag to reorder or press Alt + ← / →"))
+                item.setToolTip(
+                    tip
+                    + "\n"
+                    + tr("Double-click to edit. Drag to reorder or press Alt + ← / →.")
+                )
                 item.setAccessibleName(tip)
                 item.setChecked(index == current)
                 item.update()

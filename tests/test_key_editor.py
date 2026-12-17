@@ -47,7 +47,7 @@ class KeyEdits(unittest.TestCase):
         self.app.processEvents()
 
     def enter_color(self, s):
-        field = self.editor.hex
+        field = self.editor.picker.hex
         field.setFocus()
         field.selectAll()
         QTest.keyClicks(field, s)
@@ -84,9 +84,9 @@ class KeyEdits(unittest.TestCase):
             self.click(i)
             self.assertEqual(lights.profile(), state)
         self.assertTrue(editor.gallery.buttons[16].isChecked())
-        self.assertEqual(editor.hex.text(), "#1248DE")
+        self.assertEqual(editor.picker.hex.text(), "#1248DE")
         self.click(39)
-        self.assertEqual(editor.hex.text(), "#A3B4C5")
+        self.assertEqual(editor.picker.hex.text(), "#A3B4C5")
         self.assertFalse(editor.speed.isVisible())
         self.assertFalse(self.device.packets)
 
@@ -113,7 +113,7 @@ class KeyEdits(unittest.TestCase):
                 self.assertTrue(any(r > 0 for r, g, b in frames), mode)
                 self.assertTrue(any(b > 0 for r, g, b in frames), mode)
                 self.assertTrue(all(g == 0 for r, g, b in frames))
-                editor.targets[0].click()
+                editor.picker.bar.items[0].click()
                 editor.set_color("#112233")
                 self.assertEqual(lights.colors[56], (17, 34, 51))
                 self.assertEqual(lights.effects[56].secondary, (0, 0, 255))
@@ -206,7 +206,7 @@ class KeyEdits(unittest.TestCase):
         editor.set_color("#12BE34")
         editor.gallery.buttons[1].click()
         self.enter_color("ZZZ")
-        self.assertEqual(editor.hex.text(), "#12BE34")
+        self.assertEqual(editor.picker.hex.text(), "#12BE34")
         self.assertEqual(len(lights.history), 1)
         lights.undo()
         self.assertFalse(lights.colors)
@@ -241,41 +241,44 @@ class KeyEdits(unittest.TestCase):
         self.click(38)
         QTest.mouseClick(editor.gallery.buttons[16], Qt.LeftButton)
         self.assertTrue(editor.color_modes[2].isChecked())
-        QTest.mouseClick(editor.swatches[0], Qt.LeftButton)
+        QTest.mouseClick(editor.picker.swatches[0], Qt.LeftButton)
         self.assertTrue(editor.color_modes[0].isChecked())
         self.assertEqual(lights.colors[38], (255, 78, 103))
         QTest.mouseClick(editor.color_modes[1], Qt.LeftButton)
         self.app.processEvents()
-        self.assertTrue(editor.stops[1].isVisible())
+        picker = editor.picker
+        first, second = picker.bar.items[:2]
+        self.assertTrue(first.isVisible() and second.isVisible())
         self.assertEqual(editor.target, 1)
-        QTest.mouseClick(editor.swatches[-1], Qt.LeftButton)
+        self.enter_color("#FFFFFF")
         self.assertEqual(lights.effects[38].secondary, (255, 255, 255))
-        QTest.mouseClick(editor.fields[0], Qt.LeftButton)
+        QTest.mouseClick(first, Qt.LeftButton)
         self.assertEqual(editor.target, 0)
-        editor.fields[0].selectAll()
-        QTest.keyClicks(editor.fields[0], "0BA5FF")
-        QTest.mouseClick(editor.fields[1], Qt.LeftButton)
+        QTest.mouseClick(picker.hex, Qt.LeftButton)
+        picker.hex.selectAll()
+        QTest.keyClicks(picker.hex, "0BA5FF")
+        QTest.mouseClick(second, Qt.LeftButton)
         self.assertEqual(editor.target, 1)
         self.assertEqual(lights.colors[38], (11, 165, 255))
         self.assertEqual(lights.effects[38].secondary, (255, 255, 255))
-        QTest.mouseClick(editor.swatches[4], Qt.LeftButton)
+        self.enter_color("37E3DF")
         self.assertEqual(lights.colors[38], (11, 165, 255))
         self.assertEqual(lights.effects[38].secondary, (55, 227, 223))
         with patch(
-            "s75.pages.inspector.QColorDialog.getColor", return_value=QColor("#145FD7")
+            "s75.widgets.picker.QColorDialog.getColor", return_value=QColor("#145FD7")
         ):
-            QTest.mouseClick(editor.picker, Qt.LeftButton)
+            QTest.mouseClick(picker.edit, Qt.LeftButton)
         self.assertEqual(lights.colors[38], (11, 165, 255))
         self.assertEqual(lights.effects[38].secondary, (20, 95, 215))
         self.click(39)
         self.click(38)
         self.assertEqual(editor.target, 0)
-        self.assertEqual(editor.fields[0].text(), "#0BA5FF")
-        self.assertEqual(editor.fields[1].text(), "#145FD7")
-        QTest.mouseClick(editor.targets[1], Qt.LeftButton)
+        self.assertEqual(picker.hex.text(), "#0BA5FF")
+        QTest.mouseClick(second, Qt.LeftButton)
         self.assertEqual(editor.target, 1)
-        self.assertTrue(editor.stops[1].property("current"))
-        self.assertFalse(editor.stops[0].property("current"))
+        self.assertEqual(picker.hex.text(), "#145FD7")
+        self.assertTrue(second.isChecked())
+        self.assertFalse(first.isChecked())
         self.assertFalse(self.device.packets)
 
     def test_sliders_undo_a_drag_in_one_step(self):
@@ -283,7 +286,7 @@ class KeyEdits(unittest.TestCase):
         self.click(39)
         editor.gallery.buttons[11].click()
         self.app.processEvents()
-        for slider in [editor.hue, editor.speed, lights.paint_bright.slider]:
+        for slider in [editor.picker.hue, editor.speed, lights.paint_bright.slider]:
             with self.subTest(slider=slider.accessibleName()):
                 before = lights.profile()
                 count = len(lights.history)
@@ -312,14 +315,14 @@ class KeyEdits(unittest.TestCase):
         self.click(39)
         editor.gallery.buttons[1].click()
         self.app.processEvents()
-        QTest.mouseClick(editor.hex, Qt.LeftButton)
-        self.assertTrue(editor.hex.hasSelectedText())
-        QTest.keyClicks(editor.hex, "#F12D36")
+        QTest.mouseClick(editor.picker.hex, Qt.LeftButton)
+        self.assertTrue(editor.picker.hex.hasSelectedText())
+        QTest.keyClicks(editor.picker.hex, "#F12D36")
         self.click(57)
         self.assertEqual(lights.colors, {39: (241, 45, 54)})
         self.assertEqual(editor.selection, {57})
         self.assertFalse(lights.effects)
-        self.assertEqual(editor.hex.text(), "")
+        self.assertEqual(editor.picker.hex.text(), "")
 
     def test_reactive_preview_pauses_when_idle_and_wakes_on_selection(self):
         lights, editor = self.lights, self.editor
@@ -403,13 +406,14 @@ class KeyEdits(unittest.TestCase):
                     lights.hint.heightForWidth(lights.hint.width()), lights.hint.height()
                 )
                 for b in [
-                    *editor.targets,
-                    *editor.fields,
+                    *editor.picker.bar.items[:2],
+                    editor.picker.bar.add,
+                    editor.picker.hex,
+                    editor.picker.sample,
                     *editor.gallery.buttons.values(),
-                    *editor.swatches,
-                    editor.picker,
+                    editor.picker.edit,
                     editor.speed,
-                    editor.hue,
+                    editor.picker.hue,
                     *editor.color_modes,
                     *editor.directions[:2],
                 ]:
@@ -418,16 +422,15 @@ class KeyEdits(unittest.TestCase):
                     self.assertIs(
                         self.window.childAt(pt), b, (b.objectName(), b.toolTip(), pt)
                     )
-                for n, b in enumerate(editor.targets):
-                    self.assertLess(b.geometry().right(), editor.fields[n].geometry().left())
-                for field in editor.fields:
-                    self.assertGreaterEqual(
-                        field.width(),
-                        field.fontMetrics().horizontalAdvance(field.text()) + 4,
-                    )
+                field = editor.picker.hex
                 self.assertLess(
-                    editor.stops[0].geometry().right(), editor.stops[1].geometry().left()
+                    editor.picker.sample.geometry().right(), field.geometry().left()
                 )
+                self.assertGreaterEqual(
+                    field.width(), field.fontMetrics().horizontalAdvance(field.text()) + 4
+                )
+                first, second = editor.picker.bar.items[:2]
+                self.assertLess(first.geometry().right(), second.geometry().left())
                 self.assertGreaterEqual(editor.intro_action.height(), 26)
                 self.window.message("")
 

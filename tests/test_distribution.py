@@ -141,8 +141,8 @@ with patch.object(app, "find_port", side_effect=usb.UsbError("offline")), patch.
     window.close()
 """
         for language, words in (
-            ("en", "Lighting Garland · USB"),
-            ("ru", "Подсветка Гирлянда · USB"),
+            ("en", "Lighting Garland"),
+            ("ru", "Подсветка Гирлянда"),
         ):
             result = subprocess.run(
                 [sys.executable, "-B", "-c", code],

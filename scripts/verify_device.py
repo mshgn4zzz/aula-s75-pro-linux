@@ -78,6 +78,12 @@ def verify(seconds: int) -> None:
                 self.blocks = ()
             if not accepted:
                 self.missed += 1
+                phase = "restoration" if self.restoring else "playback"
+                ack = self._live_ack
+                print(
+                    f"Refusal during {phase} after {self.sent} accepted frames, "
+                    f"command {ack[1]:02X}, status {ack[3]:02X}"
+                )
                 return False
             if self.restoring:
                 check(self.colors() == frame, "Snapshot did not match after stop")
@@ -149,8 +155,8 @@ def verify(seconds: int) -> None:
                         lights.editor.select({39, 56, 57, 58})
                         lights.editor.gallery.buttons[16].click()
                         lights.editor.set_color("#35aaff")
-                        lights.editor.add_color_button.click()
-                        check(lights.editor.extended, "Could not add a per-key color")
+                        lights.editor.picker.bar.add.click()
+                        check(lights.editor.count == 3, "Could not add a per-key color")
                         window.switch(4)
                     elif window.worker:
                         for _ in range(MAX_COLORS - 2):
@@ -192,6 +198,32 @@ def verify(seconds: int) -> None:
             lights.load(rgb_profile(colors, effects, 4))
             preview("Per-key preview", False)
             preview("All effects, live edit and stop", True)
+            keys = set(KEYS) - {FN}
+            colors = dict.fromkeys(keys, GARLAND_COLORS[0])
+            effects = dict.fromkeys(keys, KeyEffect(2))
+            effects[39] = KeyEffect(2, secondary=GARLAND_COLORS[1])
+            lights.load(rgb_profile(colors, effects, 4))
+            editor = lights.editor
+            editor.groups["All"].click()
+            check(editor.color_modes[1].isVisible(), "Palette not available with Fn selected")
+            editor.color_modes[1].click()
+            for _ in range(MAX_COLORS - 2):
+                check(editor.picker.bar.add.isVisible(), "Add color control is hidden")
+                editor.picker.bar.add.click()
+            check(
+                editor.selection == keys
+                and FN not in lights.colors
+                and all(
+                    fx.mode == 2 and len(fx.additional) == 7 for fx in lights.effects.values()
+                ),
+                "Flash palette or Fn selection changed unexpectedly",
+            )
+            editor.groups["All"].click()
+            check(
+                editor.picker.bar.isVisible() and editor.count == MAX_COLORS,
+                "Selecting all keys hid the eight-color palette",
+            )
+            preview("Flash, eight colors and synthetic presses", False)
             lights.use_studio_profile(studio_profile(GARLAND))
             check(lights.presets.live, "Garland must use volatile playback")
             preview("Garland, two to eight colors", True)

@@ -1,6 +1,6 @@
 # S75 Studio for Linux
 
-[Русский](README.ru.md) · [Download 0.6.0](https://github.com/mshgn4zzz/aula-s75-pro-linux/releases/tag/v0.6.0) · [Linux tests](https://github.com/mshgn4zzz/aula-s75-pro-linux/actions/workflows/ci.yml) · [USB notes](docs/usb.md)
+[Русский](README.ru.md) · [Download 0.6.1](https://github.com/mshgn4zzz/aula-s75-pro-linux/releases/tag/v0.6.1) · [Linux tests](https://github.com/mshgn4zzz/aula-s75-pro-linux/actions/workflows/ci.yml) · [USB notes](docs/usb.md)
 
 A desktop editor for the **AULA S75 Pro**. Click a key, choose a color or effect, and see the result on the keyboard. You can also edit both key layers, create macros and load an animation onto the small display. Runs locally in English or Russian.
 
@@ -17,7 +17,7 @@ Tested on a physical S75 Pro, firmware 1.10, on CachyOS. The [test notes](docs/v
 Use [uv](https://docs.astral.sh/uv/guides/tools/) for an isolated installation, or follow the [Python and pip instructions](docs/install.md). The wheel needs Python 3.11 or newer, Linux and the Qt platform libraries for your desktop.
 
 ```sh
-uv tool install --python 3.13 https://github.com/mshgn4zzz/aula-s75-pro-linux/releases/download/v0.6.0/aula_s75_pro_linux-0.6.0-py3-none-any.whl
+uv tool install --upgrade --python 3.13 https://github.com/mshgn4zzz/aula-s75-pro-linux/releases/download/v0.6.1/aula_s75_pro_linux-0.6.1-py3-none-any.whl
 "$(uv tool dir --bin)/s75-studio" --install-launcher
 "$(uv tool dir --bin)/s75-studio" --diagnose
 ```
@@ -32,11 +32,28 @@ sudo udevadm control --reload-rules
 
 Only installing a system rule needs administrator access. Run the app as your own user. [Optional input access](docs/install.md#reactive-effects) is needed for live effects that react to your typing. Garland works with the basic USB rule.
 
+## Pick 2–8 colors per key
+
+1. Choose **Lighting → Per key**. Click one key, Ctrl-click several or drag across a group.
+2. Choose **2–8 colors**. Off and solid keys start cycling smoothly through the colors using Spectrum. Keys with an effect keep it. Pick another effect on the left at any time.
+3. Use **+** and **−** to add and remove colors. Double-click a numbered swatch for the picker, or select its number and use the hue strip or HEX field. Drag to reorder the colors.
+4. Click **Start** to play. Edit while it runs, then press **Esc** to stop.
+
+[See a full eight-color palette](docs/images/eight-colors-en.png)
+
+Flash runs through the palette during one keypress. When every key except Fn is reactive, **All** lets you change the group's palette while preserving Fn.
+
 ## Try Garland
 
-Go to **Lighting → Profiles → Garland · Violet and cyan**. It combines 18 effects and timed sparks in a violet and cyan palette. Choose **Start** to play it. Select a color, type a HEX value or use the picker. Add colors with **+**, remove the selected color with **−**, and drag swatches to reorder them. Edit while it runs, then press **Esc** to stop.
+Go to **Lighting → Profiles → Garland · Violet and cyan**. It combines 18 effects and timed sparks in a violet and cyan palette. Choose **Start** to play it.
 
 [Watch the animation](docs/images/garland-en.webp) · [See the controls](docs/images/garland-en.png)
+
+### Wireless use
+
+Studio streams Garland over a USB cable. Live playback through a 2.4 GHz receiver is unsupported. The [AULA Toolkit connection table](https://github.com/livvaa/AulaToolkit#what-works-over-which-connection) lists built-in effects and streaming separately.
+
+To keep **static lighting**, connect the keyboard over USB and click **Still frame** above the keyboard. [Scrub the timeline](docs/images/still-en.png) and click **Write frame**. This replaces all 80 key colors. The animation stays in Studio. Cancel to leave the stored colors alone.
 
 | Control | What happens |
 | --- | --- |

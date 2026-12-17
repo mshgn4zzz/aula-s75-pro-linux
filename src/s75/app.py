@@ -302,6 +302,7 @@ class Window(QWidget):
 
     def update_availability(self):
         idle = self.worker is None and self.connected
+        self.lights.update_still_button()
         for control in (
             self.charge,
             self.mapping.send,

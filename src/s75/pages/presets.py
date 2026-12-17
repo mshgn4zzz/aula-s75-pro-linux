@@ -24,7 +24,7 @@ class PresetPanel(QFrame):
         layout = row(self, 16, 20)
         options = col(gap=8)
         options.addWidget(label(tr("Effect"), "section"))
-        self.mode = Combo([(GARLAND, tr("Garland · USB")), *EFFECTS[1:], EFFECTS[0]])
+        self.mode = Combo([(GARLAND, tr("Garland")), *EFFECTS[1:], EFFECTS[0]])
         self.mode.setMinimumWidth(214)
         self.mode.setAccessibleName(tr("Effect"))
         self.mode.currentIndexChanged.connect(self.choose_mode)
@@ -204,7 +204,9 @@ class PresetPanel(QFrame):
         if self.live:
             if self.scene and self.scene.triggers:
                 return tr("Reactive palette. Start listens for key presses on this S75 Pro.")
-            return tr("Animation plays over USB while Studio is open.")
+            return tr(
+                "Live animation needs Studio and a USB cable. Save a still frame for wireless use."
+            )
         if self.color_picker.multiple:
             return tr("Apply saves the gradient to all 80 keys.")
         if mode == 2:

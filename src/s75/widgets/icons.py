@@ -5,6 +5,7 @@ from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
 PATHS = {
+    "camera": "M4 6h3l2-3h6l2 3h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2ZM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z",
     "lighting": "M9 18h6m-5 3h4M8 15c0-3-3-3.5-3-7a7 7 0 0 1 14 0c0 3.5-3 4-3 7ZM10 8l2 2 2-2m-2 2v5",
     "keyboard": "M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12.5h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M8 16h8",
     "macros": "M4 3h4q1 0 1 1v4q0 1-1 1H4q-1 0-1-1V4q0-1 1-1Zm12 12h4q1 0 1 1v4q0 1-1 1h-4q-1 0-1-1v-4q0-1 1-1ZM6 12v3a3 3 0 0 0 3 3h3m-2-2 2 2-2 2m2-14h3a3 3 0 0 1 3 3v3",

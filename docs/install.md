@@ -6,13 +6,13 @@ Use one installation method. The menu launcher records the Python environment th
 
 ## Python and pip
 
-Use Python 3.11 or newer. On Debian or Ubuntu you may need `python3-venv`. Download the [release wheel and checksums](https://github.com/mshgn4zzz/aula-s75-pro-linux/releases/tag/v0.6.0) into one directory and run these commands from that directory.
+Use Python 3.11 or newer. On Debian or Ubuntu you may need `python3-venv`. Download the [release wheel and checksums](https://github.com/mshgn4zzz/aula-s75-pro-linux/releases/tag/v0.6.1) into one directory and run these commands from that directory.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
 venv="$HOME/.local/share/s75-studio/venv"
 python3 -m venv "$venv"
-"$venv/bin/python" -m pip install ./aula_s75_pro_linux-0.6.0-py3-none-any.whl
+"$venv/bin/python" -m pip install ./aula_s75_pro_linux-0.6.1-py3-none-any.whl
 studio="$venv/bin/s75-studio"
 "$studio" --install-launcher
 "$studio" --diagnose

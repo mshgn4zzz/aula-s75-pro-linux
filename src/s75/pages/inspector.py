@@ -1,8 +1,6 @@
-import re
 from dataclasses import replace
 
 from PySide6.QtCore import (
-    QEvent,
     QSignalBlocker,
     QSize,
     Qt,
@@ -10,7 +8,6 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
-    QColorDialog,
     QFrame,
     QMenu,
     QSizePolicy,
@@ -20,12 +17,19 @@ from PySide6.QtWidgets import (
 
 from s75.i18n import tr
 from s75.layout import FN, KEYS
-from s75.rgb.palette import MAX_COLORS, next_color, reordered
-from s75.rgb.scene import DIRECTIONAL, DIRECTIONS, KeyEffect
-from s75.widgets.colors import DEFAULT_COLOR, SWATCHES, HexField, Hue, Swatch, Track
+from s75.rgb.palette import (
+    GARLAND_COLORS,
+    MAX_COLORS,
+    Palette,
+    expand_palette,
+    next_color,
+    reordered,
+)
+from s75.rgb.scene import DIRECTIONAL, DIRECTIONS, REACTIVE, KeyEffect
+from s75.widgets.colors import DEFAULT_COLOR, Track
 from s75.widgets.common import button, col, label, row, rule
 from s75.widgets.gallery import TITLES, EffectGallery
-from s75.widgets.stops import StopBar, add_button
+from s75.widgets.picker import ColorControls
 from s75.widgets.theme import set_symbol
 
 GROUPS = {
@@ -39,10 +43,6 @@ GROUPS = {
 def _common(values):
     values = set(values)
     return values.pop() if len(values) == 1 else None
-
-
-def _hex(rgb):
-    return QColor(*rgb).name().upper()
 
 
 def _mode(color, fx):
@@ -61,7 +61,8 @@ class KeyEditor(QFrame):
         self.copied = None
         self.default_color = DEFAULT_COLOR
         self.target = 0
-        self.extended = False
+        self.count = 1
+        self.saved_colors: dict[int, Palette] = {}
         self._compact = None
         self._narrow = None
         self.setObjectName("keyEditor")
@@ -141,7 +142,13 @@ class KeyEditor(QFrame):
         title = label(tr("Click a key on the keyboard"))
         title.setStyleSheet("font-size:19px; font-weight:650;")
         left.addWidget(title)
-        left.addWidget(label(tr("Choose a solid color or one of 18 effects."), "muted", True))
+        left.addWidget(
+            label(
+                tr("Choose a steady color, a palette of 2–8 colors or a rainbow."),
+                "muted",
+                True,
+            )
+        )
         left.addSpacing(4)
         left.addWidget(
             label(
@@ -177,9 +184,8 @@ class KeyEditor(QFrame):
     def _settings(self):
         w = QWidget()
         self.options = col(w, gap=6)
-        self.option_title = label(tr("Key color"), "section")
-        self.options.addWidget(self.option_title)
         self.schemes = QWidget()
+        self.schemes.setObjectName("schemes")
         h = row(self.schemes, gap=4)
         self.color_modes = []
         for i, caption in enumerate((tr("One color"), tr("2–8 colors"), tr("Rainbow"))):
@@ -187,68 +193,17 @@ class KeyEditor(QFrame):
             b.setCheckable(True)
             b.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
             self.color_modes.append(b)
-            h.addWidget(b, 10 if i != 2 else 8)
+            h.addWidget(b, (10, 11, 8)[i])
         self.options.addWidget(self.schemes)
-        self.swatches = []
-        self.quick = QWidget()
-        colors = row(self.quick, gap=1)
-        for value in SWATCHES:
-            b = Swatch(value, value)
-            b.clicked.connect(lambda _, v=value: self.set_color(v))
-            self.swatches.append(b)
-            colors.addWidget(b, 1)
-        self.add_color_button = add_button()
-        self.add_color_button.clicked.connect(self.add_color)
-        colors.addWidget(self.add_color_button)
-        self.options.addWidget(self.quick)
-        self.bar = StopBar()
-        self.bar.selected.connect(self.pick_target)
-        self.bar.added.connect(self.add_color)
-        self.bar.removed.connect(self.remove_color)
-        self.bar.moved.connect(self.move_color)
-        self.bar.hide()
-        self.options.addWidget(self.bar)
-        self.hue = Hue()
-        self.hue.sliderPressed.connect(self.lights.begin_slider_edit)
-        self.hue.sliderReleased.connect(self.lights.end_slider_edit)
-        self.hue.picked.connect(lambda v: self.set_color(QColor.fromHsv(v, 212, 255).name()))
-        self.options.addWidget(self.hue)
-        custom = row(gap=5)
-        self.targets = []
-        self.fields = []
-        self.stops = []
-        for n in range(2):
-            box = QFrame()
-            box.setObjectName("stop")
-            content = row(box, gap=2)
-            content.setContentsMargins(2, 0, 3, 0)
-            b = Swatch(None, tr("First color") if n == 0 else tr("Second color"))
-            b.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-            b.clicked.connect(
-                lambda _, n=n: self.dialog() if self.extended else self.pick_target(n)
-            )
-            b.setCheckable(False)
-            self.targets.append(b)
-            content.addWidget(b)
-            field = HexField()
-            field.setObjectName("keyHex")
-            field.setAccessibleName(
-                tr("First HEX color") if n == 0 else tr("Second HEX color")
-            )
-            field.setMaxLength(7)
-            field.setMinimumWidth(61)
-            field.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
-            field.editingFinished.connect(lambda n=n: self.from_text(n))
-            field.installEventFilter(self)
-            self.fields.append(field)
-            content.addWidget(field, 1)
-            self.stops.append(box)
-            custom.addWidget(box, 1)
-        self.picker = button(
-            tr("Palette"), self.dialog, "chip", "palette", tr("Open color picker")
-        )
-        custom.addWidget(self.picker)
-        self.options.addLayout(custom)
+        self.picker = ColorControls()
+        self.picker.chosen.connect(self.set_color)
+        self.picker.bar.selected.connect(self.pick_target)
+        self.picker.bar.added.connect(self.add_color)
+        self.picker.bar.removed.connect(self.remove_color)
+        self.picker.bar.moved.connect(self.move_color)
+        self.picker.hue.sliderPressed.connect(self.lights.begin_slider_edit)
+        self.picker.hue.sliderReleased.connect(self.lights.end_slider_edit)
+        self.options.addWidget(self.picker)
         self.note = label("", "muted", True)
         self.options.addWidget(self.note, 1)
         self.motion = QWidget()
@@ -298,26 +253,14 @@ class KeyEditor(QFrame):
         height = 26 if compact else 30
         for b in self.edit_actions:
             b.setFixedSize(height + 1, height)
-        for b in [
-            self.badge,
-            *self.groups.values(),
-            self.schemes,
-            *self.stops,
-            self.picker,
-        ]:
+        for b in [self.badge, *self.groups.values(), self.schemes]:
             b.setFixedHeight(height)
-        for b in self.swatches:
-            b.setFixedHeight(26 if compact else 32)
-        self.hue.setFixedHeight(16 if compact else 18)
-        self.bar.setFixedHeight(height)
-        self.add_color_button.setFixedHeight(height)
-        for b in self.targets:
-            b.setFixedSize(height - 4, height - 4)
+        self.picker.adapt(compact)
         for b in [
             self.summary,
             *self.groups.values(),
             *self.color_modes,
-            self.picker,
+            self.picker.edit,
         ]:
             b.style().unpolish(b)
             b.style().polish(b)
@@ -327,17 +270,30 @@ class KeyEditor(QFrame):
         self._adapt(self.width() < 936, self.height() < 246)
         self.settings.setFixedWidth(min(355, max(258, round(self.width() * 0.305))))
 
-    def _values(self):
+    def _palette_keys(self):
+        effects = self.lights.effects
+        if FN in self.selection and FN not in effects and len(self.selection) > 1:
+            others = self.selection - {FN}
+            if all(key in effects and effects[key].mode in REACTIVE for key in others):
+                return others
+        return self.selection
+
+    def _values(self, keys=None):
         return [
-            (self.lights.colors.get(i), self.lights.effects.get(i)) for i in self.selection
+            (self.lights.colors.get(i), self.lights.effects.get(i))
+            for i in (self.selection if keys is None else keys)
         ]
 
     def select(self, keys):
         if self.lights.previewing or self.lights.zone != 1:
             return
-        self.selection = frozenset(keys)
+        selection = frozenset(keys)
+        if selection != self.selection:
+            self.saved_colors.clear()
+        self.selection = selection
         self.target = 0
         self.refresh()
+        self.lights.update_hint()
         if self.lights.running:
             self.lights.setFocus(Qt.FocusReason.MouseFocusReason)
         else:
@@ -382,27 +338,33 @@ class KeyEditor(QFrame):
                 )
                 self.intro_action.setText(tr("Open example"))
             return
-        mode = _common(_mode(c, fx) for c, fx in values)
         self.badge.setText(
             KEYS[next(iter(self.selection))][0] if len(values) == 1 else f"× {len(values)}"
         )
         self.badge.setToolTip(", ".join(KEYS[i][0] for i in KEYS if i in self.selection))
-        self.summary.setText(TITLES.get(mode, tr("Mixed effects")))
+        palette_keys = self._palette_keys()
+        if palette_keys != self.selection:
+            values = self._values(palette_keys)
+        mode = _common(_mode(c, fx) for c, fx in values)
+        title = TITLES.get(mode, tr("Mixed effects"))
+        if palette_keys != self.selection:
+            title = tr("{effect} · palette excludes Fn", effect=title)
+        self.summary.setText(title)
         self.gallery.select(mode, only_fn=self.selection == {FN})
         animated = [fx for _, fx in values if fx]
         only_motion = len(animated) == len(values)
-        self.schemes.setVisible(only_motion)
         self.motion.setVisible(only_motion)
-        self.option_title.setVisible(not only_motion)
-        self.option_title.setText(tr("Key colors") if len(values) > 1 else tr("Key color"))
         self.note.setVisible(not only_motion)
-        if mode == 0:
-            self.note.setText(tr("Choose a color to turn on solid lighting."))
-        elif mode is None:
-            self.note.setText(tr("Change the entire group’s color and keep its effects."))
-        else:
-            self.note.setText(tr("Pick a hue on the strip or enter a HEX code."))
-        scheme = _common(_scheme(fx) for fx in animated) if only_motion else 0
+        self.note.setText(
+            tr(
+                "Choose 2–8 colors to start a smooth Spectrum cycle. Pick another effect on the left."
+            )
+            if not animated
+            else tr(
+                "Each animated key keeps its effect. Static keys will cycle through the palette."
+            )
+        )
+        scheme = _common(_scheme(fx) if fx else 0 for _, fx in values)
         length = _common(len(fx.additional) + 1 for fx in animated) if only_motion else None
         if scheme == 1 and length is None:
             scheme = None
@@ -410,7 +372,7 @@ class KeyEditor(QFrame):
             b.setChecked(scheme == n)
         if scheme != 1 or self.target >= (length or 1):
             self.target = 0
-        self.extended = scheme == 1 and length is not None and length > 2
+        self.count = length if scheme == 1 and length is not None else 1
         if only_motion:
             speed = _common(fx.speed for fx in animated)
             self.speed_value.setText(f"{speed} / 5" if speed is not None else tr("Mixed"))
@@ -422,79 +384,33 @@ class KeyEditor(QFrame):
                 b.setChecked(i == direction)
         self._show_colors(values, scheme)
 
-    @property
-    def hex(self):
-        return self.fields[0 if self.extended else self.target]
-
     def _show_colors(self, values, scheme):
-        duo = scheme == 1 and not self.extended
-        self.quick.setVisible(not self.extended)
-        self.add_color_button.setVisible(duo)
-        self.bar.setVisible(self.extended)
-        self.stops[1].setVisible(duo)
-        self.picker.setText("" if duo else tr("Palette"))
-        channels = [{c for c, _ in values}, {fx.secondary for _, fx in values if fx}]
-        common = [_common(channel) for channel in channels]
-        if self.extended:
+        self.picker.fallback = self.default_color
+        if scheme == 1:
             palettes = [(c, *fx.additional) for c, fx in values]
             shared = tuple(_common(stops) for stops in zip(*palettes, strict=True))
-            self.bar.display(shared, self.target)
-            common = [shared[self.target], None]
-        active = common[0 if self.extended else self.target] if scheme in (0, 1) else None
-        for n, (box, target, field) in enumerate(
-            zip(self.stops, self.targets, self.fields, strict=True)
-        ):
-            color = common[n] if scheme in (0, 1) else None
-            target.value = _hex(color) if color is not None else None
-            current = duo and n == self.target
-            if box.property("current") != current:
-                box.setProperty("current", current)
-                box.style().unpolish(box)
-                box.style().polish(box)
-                box.update()
-            tip = (
-                (tr("First color") if n == 0 else tr("Second color"))
-                if duo
-                else tr("Open color picker")
-            )
-            target.setToolTip(tip)
-            target.setAccessibleName(tip)
-            target.update()
-            field.setPlaceholderText(
-                tr("Varies")
-                if scheme is None or (scheme != 2 and len(channels[n]) > 1)
-                else "#RRGGBB"
-            )
-            text = _hex(color) if color is not None else ""
-            if field.text() != text or field.isModified():
-                field.setText(text)
-                field.setModified(False)
-        for b in self.swatches:
-            b.setChecked(active is not None and _hex(active) == b.value)
-        self.hue.show_color(active)
+            self.picker.display(None, shared, self.target)
+            return
+        colors = {color for color, _ in values}
+        active = _common(colors) if scheme == 0 else None
+        self.picker.display(active, mixed=scheme is None or (scheme == 0 and len(colors) > 1))
 
-    def eventFilter(self, obj, event):
-        if (
-            not self.extended
-            and obj in self.fields
-            and event.type() == QEvent.Type.FocusIn
-            and self.selection
-        ):
-            self.target = self.fields.index(obj)
-            if not self.stops[self.target].isHidden():
-                self.refresh()
-        return super().eventFilter(obj, event)
-
-    def _edit(self, transform):
+    def _apply(self, updates):
         if not self.selection or self.lights.previewing or self.lights.zone != 1:
             return
-        updates = {}
-        for i in self.selection:
-            values = self.lights.colors.get(i), self.lights.effects.get(i)
-            updates[i] = transform(*values)
         self.lights.update_keys(updates)
-        if self.lights.running and not (self.hue.isSliderDown() or self.speed.isSliderDown()):
+        if self.lights.running and not (
+            self.picker.hue.isSliderDown() or self.speed.isSliderDown()
+        ):
             self.lights.setFocus(Qt.FocusReason.MouseFocusReason)
+
+    def _edit(self, transform, keys=None):
+        self._apply(
+            {
+                i: transform(self.lights.colors.get(i), self.lights.effects.get(i))
+                for i in (self.selection if keys is None else keys)
+            }
+        )
 
     def pick_mode(self, mode):
         self.target = 0
@@ -532,40 +448,54 @@ class KeyEditor(QFrame):
         self._edit(change)
 
     def pick_scheme(self, index):
-        lengths = {len(fx.additional) for _, fx in self._values() if fx}
-        keep = index == 1 and len(lengths) == 1
-        self.target = int(index == 1)
+        if not self.selection or self.lights.previewing or self.lights.zone != 1:
+            return
+        lights = self.lights
+        palette_keys = self._palette_keys()
+        skip_fn = palette_keys != self.selection
+        if skip_fn:
+            self.select(palette_keys)
 
-        def change(color, fx):
-            if fx is None:
-                return color, fx
-            second = None
+        for key in self.selection:
+            current = lights.effects.get(key)
+            if current and current.secondary is not None:
+                self.saved_colors[key] = current.additional
+        count = max(2, 1 + max((len(p) for p in self.saved_colors.values()), default=0))
+        if index == 1 and self.count < 2:
+            self.target = 1
+        updates = {}
+        for key in self.selection:
+            color = lights.colors.get(key)
+            fx = lights.effects.get(key)
             if index == 1:
-                alt = (158, 131, 255)
-                second = fx.secondary or (DEFAULT_COLOR if color == alt else alt)
-            return color, replace(
-                fx, rainbow=index == 2, secondary=second, extra=fx.extra if keep else ()
-            )
-
-        self._edit(change)
+                primary = color or GARLAND_COLORS[0]
+                stops = expand_palette(primary, self.saved_colors.get(key, ()), count)
+                updates[key] = primary, (fx or KeyEffect(8)).with_colors(stops)
+            elif index == 2:
+                updates[key] = (
+                    color or self.default_color,
+                    replace(fx or KeyEffect(8), rainbow=True, secondary=None, extra=()),
+                )
+            else:
+                solid = replace(fx, rainbow=False, secondary=None, extra=()) if fx else None
+                updates[key] = color or self.default_color, solid
+        self._apply(updates)
+        if skip_fn:
+            lights.host.message(tr("Skipped Fn. The keyboard does not report it separately."))
 
     def add_color(self):
-        values = self._values()
-        if not values or not all(fx and fx.secondary for _, fx in values):
+        if not 2 <= self.count < MAX_COLORS:
             return
-        count = _common(len(fx.additional) + 1 for _, fx in values)
-        if count is None or count >= MAX_COLORS:
-            return
-        self.target = count
+        self.target = self.count
 
         def add(primary, fx):
             colors = (primary, *fx.additional)
             return primary, fx.with_colors((*colors, next_color(colors)))
 
-        self._edit(add)
+        self._edit(add, self._palette_keys())
 
     def move_color(self, source, target):
-        if not self.extended:
+        if not (0 <= source < self.count and 0 <= target < self.count) or self.count < 2:
             return
         self.target = target
 
@@ -573,10 +503,10 @@ class KeyEditor(QFrame):
             stops = reordered((primary, *fx.additional), source, target)
             return stops[0], fx.with_colors(stops)
 
-        self._edit(move)
+        self._edit(move, self._palette_keys())
 
     def remove_color(self):
-        if not self.extended:
+        if self.count <= 2:
             return
         index = self.target
         self.target = max(0, index - 1)
@@ -586,17 +516,17 @@ class KeyEditor(QFrame):
             stops = stops[:index] + stops[index + 1 :]
             return stops[0], fx.with_colors(stops)
 
-        self._edit(remove)
+        self._edit(remove, self._palette_keys())
 
     def pick_target(self, n):
-        if not self.extended and self.stops[1].isHidden():
-            self.dialog()
-        else:
+        if 0 <= n < self.count:
             self.target = n
             self.refresh()
 
     def set_color(self, text):
         value = QColor(text)
+        if not value.isValid():
+            return
         color = (value.red(), value.green(), value.blue())
         if self.target == 0 and any(color):
             self.default_color = color
@@ -608,27 +538,7 @@ class KeyEditor(QFrame):
                 return old, fx.with_colors(tuple(stops))
             return color, replace(fx, rainbow=False) if fx else None
 
-        self._edit(change)
-
-    def dialog(self):
-        initial = self.targets[0 if self.extended else self.target].value or _hex(
-            self.default_color
-        )
-        c = QColorDialog.getColor(QColor(initial), self, tr("Lighting color"))
-        if c.isValid():
-            self.set_color(c.name())
-
-    def from_text(self, n):
-        if not self.fields[n].isModified():
-            return
-        if not self.extended:
-            self.target = n
-        value = self.fields[n].text().strip()
-        if re.fullmatch("#?[0-9a-fA-F]{6}", value):
-            self.set_color("#" + value.lstrip("#"))
-        else:
-            self.hex.setToolTip(tr("Enter six HEX digits, for example #00DDFF"))
-            self.refresh()
+        self._edit(change, self._palette_keys())
 
     def set_speed(self, speed):
         self._edit(lambda c, fx: (c, replace(fx, speed=speed) if fx else None))
