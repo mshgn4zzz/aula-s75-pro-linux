@@ -21,13 +21,13 @@ def gradient(rect: QRectF, *stops: str) -> QLinearGradient:
 
 def box(painter, rect, radius, fill, outline=None, stroke=1):
     painter.setBrush(QBrush(fill))
-    painter.setPen(QPen(QColor(outline), stroke) if outline else Qt.NoPen)
+    painter.setPen(QPen(QColor(outline), stroke) if outline else Qt.PenStyle.NoPen)
     painter.drawRoundedRect(rect, radius, radius)
 
 
 def draw_dial(p: QPainter):
     center = QPointF(909, 46)
-    p.setPen(Qt.NoPen)
+    p.setPen(Qt.PenStyle.NoPen)
     for radius, color in [(34, "#424750"), (33, "#0a0c11"), (31, "#08090c")]:
         p.setBrush(QColor(color))
         p.drawEllipse(center, radius, radius)
@@ -50,10 +50,10 @@ def draw_dial(p: QPainter):
     p.setPen(QPen(QColor("#191b20"), 1.1))
     p.setBrush(top)
     p.drawEllipse(center, 25.9, 25.9)
-    p.setBrush(Qt.NoBrush)
+    p.setBrush(Qt.BrushStyle.NoBrush)
     p.setPen(QPen(QColor(255, 255, 255, 64), 0.7))
     p.drawEllipse(center, 25, 25)
-    p.setPen(QPen(QColor("#f6f7fa"), 2.8, Qt.SolidLine, Qt.RoundCap))
+    p.setPen(QPen(QColor("#f6f7fa"), 2.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
     p.drawLine(center + QPointF(0, -21), center + QPointF(0, -13))
 
 
@@ -126,20 +126,36 @@ def side_lights(p: QPainter, mode: int):
 
 
 def selection_ring(p: QPainter, rect: QRectF):
-    p.setBrush(Qt.NoBrush)
+    p.setBrush(Qt.BrushStyle.NoBrush)
     ring = rect.adjusted(-0.45, -0.45, 0.45, 0.45)
     p.setPen(QPen(QColor("#111b38"), 4.8))
     p.drawRoundedRect(ring, 6, 6)
     p.setPen(QPen(QColor("#ffffff"), 2.5))
     p.drawRoundedRect(ring, 6, 6)
     pos = rect.topLeft() + QPointF(7, 10)
-    p.setPen(QPen(QColor("#ffffff"), 2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    p.setPen(
+        QPen(
+            QColor("#ffffff"),
+            2,
+            Qt.PenStyle.SolidLine,
+            Qt.PenCapStyle.RoundCap,
+            Qt.PenJoinStyle.RoundJoin,
+        )
+    )
     p.drawPolyline([pos, pos + QPointF(2.5, 2.5), pos + QPointF(7, -2.5)])
 
 
 def reactive_mark(p: QPainter, rect: QRectF):
     pos = rect.topRight() + QPointF(-8, 5)
-    p.setPen(QPen(QColor("#f6f7ff"), 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    p.setPen(
+        QPen(
+            QColor("#f6f7ff"),
+            1.6,
+            Qt.PenStyle.SolidLine,
+            Qt.PenCapStyle.RoundCap,
+            Qt.PenJoinStyle.RoundJoin,
+        )
+    )
     p.drawPolyline(
         [pos + QPointF(1, 0), pos + QPointF(-2, 4), pos + QPointF(2, 4), pos + QPointF(-1, 8)]
     )

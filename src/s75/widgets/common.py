@@ -48,7 +48,7 @@ def rule(vertical=False):
 
 def label(text, style="", wrap=False):
     w = QLabel(text)
-    w.setTextFormat(Qt.PlainText)
+    w.setTextFormat(Qt.TextFormat.PlainText)
     w.setObjectName(style)
     w.setWordWrap(wrap)
     return w
@@ -57,7 +57,7 @@ def label(text, style="", wrap=False):
 def button(text, fn=None, style="", glyph=None, tip=None):
     b = QPushButton(text)
     b.setObjectName(style)
-    b.setCursor(Qt.PointingHandCursor)
+    b.setCursor(Qt.CursorShape.PointingHandCursor)
     if glyph:
         b.setIconSize(QSize(18, 18))
         set_symbol(b, glyph, "action" if style == "primary" else "muted")
@@ -86,7 +86,9 @@ class Combo(QComboBox):
     def __init__(self, items=()):
         super().__init__()
         self.setMaxVisibleItems(12)
-        self.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
         self.setMinimumContentsLength(4)
         for val, name in items:
             self.addItem(name, val)
@@ -105,10 +107,10 @@ class Combo(QComboBox):
 
 
 def confirm(parent, title, text, action=None):
-    msg = QMessageBox(QMessageBox.Question, title, text, parent=parent)
-    cancel = msg.addButton(tr("Cancel"), QMessageBox.RejectRole)
-    ok = msg.addButton(action or tr("Apply"), QMessageBox.AcceptRole)
-    msg.setTextFormat(Qt.PlainText)
+    msg = QMessageBox(QMessageBox.Icon.Question, title, text, parent=parent)
+    cancel = msg.addButton(tr("Cancel"), QMessageBox.ButtonRole.RejectRole)
+    ok = msg.addButton(action or tr("Apply"), QMessageBox.ButtonRole.AcceptRole)
+    msg.setTextFormat(Qt.TextFormat.PlainText)
     msg.setDefaultButton(cancel)
     msg.setEscapeButton(cancel)
     msg.exec()

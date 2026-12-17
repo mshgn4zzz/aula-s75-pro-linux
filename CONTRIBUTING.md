@@ -9,7 +9,7 @@ From the repository root, create a Python 3.11+ environment and install the proj
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install -e . ruff==0.17.7 build
+python -m pip install -e . ruff==0.17.7 mypy==2.5.0 build
 s75-studio --language en --theme dark
 ```
 
@@ -18,6 +18,7 @@ To test the release artifact, build it and install the wheel into a separate env
 ```sh
 ruff check .
 ruff format --check .
+python -m mypy
 python -m build
 python3 -m venv .venv-wheel
 .venv-wheel/bin/python -m pip install dist/*.whl
@@ -38,6 +39,7 @@ The suite runs Qt offscreen with temporary configuration and simulated USB devic
 | `src/s75/assets` | Theme, icons and Russian translations |
 | `src/s75/files.py` and `storage.py` | Bounded JSON I/O, atomic saves and draft conflict detection |
 | `src/s75/udev` | Separate rules for standard USB and optional reactive input |
+| `typings/hidraw.pyi` | Type signatures for the Linux HID functions used by the app |
 
 ## Engineering conventions
 

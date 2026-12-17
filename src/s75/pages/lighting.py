@@ -1,4 +1,5 @@
 import time
+from functools import partial
 from threading import Event
 
 from PySide6.QtCore import Qt, QTimer
@@ -53,7 +54,7 @@ class Lights(QWidget):
         self.previewing = False
         self.preview_frames = []
         self.running = False
-        self.player = None
+        self.player: MixPlayer | None = None
         self.playing_zone = 0
         self.zone = 0
         self.colors = {}
@@ -106,7 +107,8 @@ class Lights(QWidget):
         self.board.clearRequested.connect(self.delete_selection)
         self.board.menuRequested.connect(self.editor.menu)
         self.tools.addWidget(self.editor)
-        self.tools.addWidget(self.bar_panel())
+        self.case_panel = self.bar_panel()
+        self.tools.addWidget(self.case_panel)
         root.addWidget(self.tools)
         bottom = row(gap=10)
         bottom.addWidget(self.paint_bright)
@@ -119,12 +121,8 @@ class Lights(QWidget):
             tip=tr("Try this effect for 3 seconds, then restore the previous lighting"),
         )
         bottom.addWidget(self.test)
-        self.cancel_key = QShortcut(
-            QKeySequence("Esc"),
-            self.host,
-            activated=self.stop_preview.set,
-            context=Qt.WindowShortcut,
-        )
+        self.cancel_key = QShortcut(QKeySequence("Esc"), self.host)
+        self.cancel_key.activated.connect(self.stop_preview.set)
         self.cancel_key.setEnabled(False)
         self.apply = button(tr("Apply"), self.commit, "primary", "check")
         bottom.addWidget(self.apply)
@@ -136,18 +134,11 @@ class Lights(QWidget):
         self.autosave.setSingleShot(True)
         self.autosave.setInterval(350)
         self.autosave.timeout.connect(self.save_draft)
-        self.undo_key = QShortcut(
-            QKeySequence.Undo,
-            self,
-            activated=self.undo,
-            context=Qt.WidgetWithChildrenShortcut,
-        )
-        self.redo_key = QShortcut(
-            QKeySequence.Redo,
-            self,
-            activated=self.redo,
-            context=Qt.WidgetWithChildrenShortcut,
-        )
+        self.undo_key = QShortcut(QKeySequence.StandardKey.Undo, self)
+        self.redo_key = QShortcut(QKeySequence.StandardKey.Redo, self)
+        for shortcut, fn in ((self.undo_key, self.undo), (self.redo_key, self.redo)):
+            shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            shortcut.activated.connect(fn)
         self.restore()
         self.switch(0)
 
@@ -224,7 +215,7 @@ class Lights(QWidget):
                     "speed": spd,
                     "bar": self.bar.currentData(),
                 }
-                menu.addAction(name, lambda checked=False, p=data: self.load(p))
+                menu.addAction(name, partial(self.load, data))
             menu.addSeparator()
         if self.zone != 1 and self.presets.scene is None:
             menu.addAction(tr("Apply preset and case lighting…"), self.both)
@@ -312,8 +303,10 @@ class Lights(QWidget):
         self.board.selection = self.editor.selection if zone == 1 else frozenset()
         self.board.hover = None
         self.board.drag = False
-        self.board.setFocusPolicy(Qt.StrongFocus if zone == 1 else Qt.NoFocus)
-        self.board.setCursor(Qt.ArrowCursor)
+        self.board.setFocusPolicy(
+            Qt.FocusPolicy.StrongFocus if zone == 1 else Qt.FocusPolicy.NoFocus
+        )
+        self.board.setCursor(Qt.CursorShape.ArrowCursor)
         self.test.setVisible(zone != 2 and not self.running)
         self.undo_key.setEnabled(zone == 1)
         self.redo_key.setEnabled(zone == 1)
@@ -324,8 +317,8 @@ class Lights(QWidget):
             height = min(256, max(202, 202 + (self.window().height() - 600) // 2))
         else:
             height = max(
-                self.tools.widget(0).sizeHint().height(),
-                self.tools.currentWidget().sizeHint().height(),
+                self.presets.sizeHint().height(),
+                self.case_panel.sizeHint().height() if self.zone == 2 else 0,
             )
         if self.tools.height() != height or self.tools.minimumHeight() != height:
             self.tools.setFixedHeight(height)
@@ -337,17 +330,17 @@ class Lights(QWidget):
     def keyPressEvent(self, event):
         if self.zone == 1 and not self.previewing:
             for action, callback in (
-                (QKeySequence.Copy, self.editor.copy),
-                (QKeySequence.Paste, self.editor.paste),
-                (QKeySequence.SelectAll, lambda: self.editor.select(KEYS)),
+                (QKeySequence.StandardKey.Copy, self.editor.copy),
+                (QKeySequence.StandardKey.Paste, self.editor.paste),
+                (QKeySequence.StandardKey.SelectAll, lambda: self.editor.select(KEYS)),
             ):
                 if event.matches(action):
                     callback()
                     return
-            if event.key() == Qt.Key_Escape and not self.running:
+            if event.key() == Qt.Key.Key_Escape and not self.running:
                 self.editor.select(())
                 return
-            if event.key() == Qt.Key_Delete and self.editor.selection:
+            if event.key() == Qt.Key.Key_Delete and self.editor.selection:
                 self.delete_selection()
                 return
         super().keyPressEvent(event)
@@ -373,7 +366,7 @@ class Lights(QWidget):
         if self.zone == 1:
             self.editor.refresh()
             self.scene = Scene(self.colors, self.effects, self.paint_bright.slider.value())
-            for i, (name, _) in KEYS.items():
+            for i, (name, _code) in KEYS.items():
                 color = (
                     QColor(*self.colors[i]).name().upper() if i in self.colors else tr("Off")
                 )
@@ -382,7 +375,7 @@ class Lights(QWidget):
                     self.board.reactive.add(i)
                 title = fx.description(color) if fx else color
                 self.board.details[i] = f"{name}  ·  {title}"
-        if self.running and self.zone == self.playing_zone:
+        if self.running and self.player and self.zone == self.playing_zone:
             if self.zone == 1:
                 self.player.scene = self.scene
             elif self.presets.live:
@@ -404,13 +397,13 @@ class Lights(QWidget):
                 text = tr("Apply saves all 80 colors.")
             if not self.paint_bright.slider.value():
                 text = tr("Brightness is zero. All keys are dark.")
-            self.hint.setAlignment(Qt.AlignCenter)
+            self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         else:
             text = tr(
                 "Fn + / changes the case color. Fn + Z controls the strip by the display."
             )
         if self.zone != 1:
-            self.hint.setAlignment(Qt.AlignVCenter | Qt.AlignLeft)
+            self.hint.setAlignment(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft)
         self.hint.setText(text)
         self.autosave.start()
         self.render_preview()
@@ -469,7 +462,12 @@ class Lights(QWidget):
 
     def render_preview(self):
         self.board.side_mode = self.bar.currentData() if self.zone == 2 else None
-        if self.running and self.zone == self.playing_zone and self.player.last is not None:
+        if (
+            self.running
+            and self.zone == self.playing_zone
+            and self.player
+            and self.player.last is not None
+        ):
             self.board.set_colors(self.player.last)
             return
         now = time.monotonic() - self.started
@@ -502,7 +500,7 @@ class Lights(QWidget):
     def end_slider_edit(self):
         self._slider_edit = False
         if self.running:
-            self.setFocus(Qt.MouseFocusReason)
+            self.setFocus(Qt.FocusReason.MouseFocusReason)
 
     def dimmer_changed(self, value):
         self.remember((self.colors.copy(), self.effects.copy(), self._brightness))
@@ -636,7 +634,7 @@ class Lights(QWidget):
         if enabled:
             self.animation.stop()
             if self.player:
-                self.setFocus(Qt.OtherFocusReason)
+                self.setFocus(Qt.FocusReason.OtherFocusReason)
         else:
             self.preview_frames = []
             self.player = None
@@ -650,7 +648,7 @@ class Lights(QWidget):
         self.read.setEnabled(not enabled and self.host.connected)
         self.apply.setEnabled(self.host.connected)
         if enabled:
-            self.setFocus(Qt.OtherFocusReason)
+            self.setFocus(Qt.FocusReason.OtherFocusReason)
         else:
             self.player = None
         self.changed()
@@ -701,17 +699,13 @@ class Lights(QWidget):
             frames = [self.frame(phase + i * 0.083) for i in range(32)]
             self.preview_frames = frames
         self.player = player
+        stop = self.stop_preview
 
-        def preview():
+        def preview(report):
             with Controller() as c:
                 if player:
-                    return player.play(
-                        c,
-                        self.stop_preview,
-                        self.host.worker.progress.emit,
-                        continuous=continuous,
-                    )
-                return c.preview(frames, self.stop_preview, self.host.worker.progress.emit)
+                    return player.play(c, stop, report, continuous=continuous)
+                return c.preview(frames, stop, report)
 
         def done(result):
             if result.restored == "changed":
@@ -773,7 +767,7 @@ class Lights(QWidget):
             self.try_live(continuous=True)
             return
         p = self.profile()
-        if self.zone == 1 or (self.zone == 0 and self.presets.palette.multiple):
+        if self.zone == 1 or (self.zone == 0 and self.presets.color_picker.multiple):
             if not confirm(
                 self,
                 tr("Replace key colors?"),
@@ -782,7 +776,9 @@ class Lights(QWidget):
                 ),
             ):
                 return
-            colors = self.colors if self.zone == 1 else gradient(self.presets.palette.stops)
+            colors = (
+                self.colors if self.zone == 1 else gradient(self.presets.color_picker.stops)
+            )
             upload = LightUpload.static(colors, p["brightness"])
         elif self.zone == 2:
             upload = LightUpload(case=p["bar"])

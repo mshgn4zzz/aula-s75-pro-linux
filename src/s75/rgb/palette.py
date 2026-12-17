@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from colorsys import hsv_to_rgb
 from math import cos, pi
 
 from s75.layout import RGB
@@ -18,6 +19,28 @@ ACCENTS = (
 )
 
 Palette = tuple[RGB, ...]
+Channels = tuple[float, float, float]
+
+
+def _rainbow_color(hue: float) -> RGB:
+    red, green, blue = hsv_to_rgb(hue, 0.87, 1)
+    return round(red * 255), round(green * 255), round(blue * 255)
+
+
+_RAINBOW = tuple(_rainbow_color(i / 3600) for i in range(3600))
+
+
+def rainbow_color(hue: float) -> RGB:
+    return _RAINBOW[round(hue * len(_RAINBOW)) % len(_RAINBOW)]
+
+
+def scaled(color: Channels, power: float = 1.0, brightness: int = 5) -> RGB:
+    red, green, blue = color
+    return (
+        round(red * power * brightness / 5),
+        round(green * power * brightness / 5),
+        round(blue * power * brightness / 5),
+    )
 
 
 def next_color(stops: Sequence[RGB]) -> RGB:
@@ -30,8 +53,13 @@ def reordered(stops: Palette, source: int, target: int) -> Palette:
     return tuple(items)
 
 
-def blend(first: RGB, second: RGB, weight: float) -> tuple[float, float, float]:
-    return tuple(a + (b - a) * weight for a, b in zip(first, second, strict=True))
+def blend(first: RGB, second: RGB, weight: float) -> Channels:
+    r, g, b = first
+    return (
+        r + (second[0] - r) * weight,
+        g + (second[1] - g) * weight,
+        b + (second[2] - b) * weight,
+    )
 
 
 def sample(
@@ -43,4 +71,4 @@ def sample(
         progress = min(1.0, max(0.0, position)) * (len(stops) - 1)
     left = int(progress)
     weight = 0.5 - 0.5 * cos((progress - left) * pi)
-    return blend(stops[left], stops[(left + 1) % len(stops)], weight)
+    return blend(stops[left % len(stops)], stops[(left + 1) % len(stops)], weight)

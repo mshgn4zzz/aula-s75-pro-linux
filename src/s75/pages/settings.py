@@ -58,7 +58,7 @@ class Settings(QDialog):
                 True,
             )
         )
-        self.fields = {}
+        self.fields: dict[str, Combo | QCheckBox] = {}
         form = QFormLayout()
         form.setSpacing(12)
         for k, title, options in [

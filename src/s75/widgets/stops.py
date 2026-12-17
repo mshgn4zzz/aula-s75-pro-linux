@@ -16,15 +16,16 @@ class StopButton(QAbstractButton):
         self.index = index
         self.value = None
         self.setCheckable(True)
-        self.setFocusPolicy(Qt.StrongFocus)
-        self.setCursor(Qt.PointingHandCursor)
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setMinimumSize(15, 20)
 
     def mouseReleaseEvent(self, event):
-        if event.button() == Qt.LeftButton:
+        if event.button() == Qt.MouseButton.LeftButton:
             position = self.mapToParent(event.position().toPoint())
-            target = self.parentWidget().childAt(position)
+            parent = self.parentWidget()
+            target = parent.childAt(position) if parent else None
             if isinstance(target, StopButton) and target is not self:
                 self.setDown(False)
                 self.moved.emit(self.index, target.index)
@@ -33,8 +34,11 @@ class StopButton(QAbstractButton):
         super().mouseReleaseEvent(event)
 
     def keyPressEvent(self, event):
-        if event.modifiers() == Qt.AltModifier and event.key() in (Qt.Key_Left, Qt.Key_Right):
-            step = 1 if event.key() == Qt.Key_Right else -1
+        if event.modifiers() == Qt.KeyboardModifier.AltModifier and event.key() in (
+            Qt.Key.Key_Left,
+            Qt.Key.Key_Right,
+        ):
+            step = 1 if event.key() == Qt.Key.Key_Right else -1
             self.moved.emit(self.index, self.index + step)
             event.accept()
             return
@@ -43,19 +47,19 @@ class StopButton(QAbstractButton):
     def paintEvent(self, event):
         selected = self.isChecked()
         with QPainter(self) as painter:
-            painter.setRenderHint(QPainter.Antialiasing)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             rect = QRectF(self.rect())
             color = QColor(*self.value) if self.value else QColor(colors["border"])
             painter.setPen(QPen(QColor(0, 0, 0, 42), 1))
             painter.setBrush(color)
             painter.drawRoundedRect(rect.adjusted(3, 3, -3, -3), 4, 4)
             if selected or self.hasFocus() or self.underMouse():
-                painter.setBrush(Qt.NoBrush)
+                painter.setBrush(Qt.BrushStyle.NoBrush)
                 role = "ink" if selected else "focus"
                 painter.setPen(QPen(QColor(colors[role]), 1.6))
                 painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), 6, 6)
             if selected:
-                painter.setPen(Qt.NoPen)
+                painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(QColor("white" if color.lightness() < 137 else "#141720"))
                 painter.drawEllipse(rect.center(), 2.4, 2.4)
 
@@ -88,13 +92,13 @@ class StopBar(QWidget):
         self.remove.setFixedWidth(25)
         self.remove.clicked.connect(self.removed)
         for control in (self.add, self.remove):
-            control.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
+            control.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
             line.addWidget(control)
 
     def move_stop(self, source, target):
         if 0 <= target < len(self.items) and not self.items[target].isHidden():
             self.moved.emit(source, target)
-            self.items[target].setFocus(Qt.OtherFocusReason)
+            self.items[target].setFocus(Qt.FocusReason.OtherFocusReason)
 
     def display(self, palette, current):
         for index, item in enumerate(self.items):

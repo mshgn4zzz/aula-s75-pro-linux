@@ -1,4 +1,5 @@
 from PySide6.QtCore import QSignalBlocker, Signal
+from PySide6.QtGui import QStandardItemModel
 from PySide6.QtWidgets import QButtonGroup, QFrame, QSizePolicy, QWidget
 
 from s75.i18n import tr
@@ -7,7 +8,7 @@ from s75.rgb.palette import GARLAND, GARLAND_COLORS
 from s75.rgb.presets import preset_scene, sparks
 from s75.rgb.profiles import DEFAULT, rgb
 from s75.rgb.render import effect
-from s75.rgb.scene import DIRECTIONAL, DIRECTIONS
+from s75.rgb.scene import DIRECTIONAL, DIRECTIONS, Scene
 from s75.widgets.common import Combo, button, col, label, row, rule
 from s75.widgets.presets import Level, Palette
 
@@ -19,7 +20,7 @@ class PresetPanel(QFrame):
         super().__init__()
         self.setObjectName("panel")
         self.loading = True
-        self.scene = None
+        self.scene: Scene | None = None
         layout = row(self, 16, 20)
         options = col(gap=8)
         options.addWidget(label(tr("Effect"), "section"))
@@ -40,9 +41,9 @@ class PresetPanel(QFrame):
         layout.addWidget(rule(True))
         colors = col(gap=8)
         colors.addWidget(self.schemes())
-        self.palette = Palette(DEFAULT["color"])
-        self.palette.changed.connect(self.color_changed)
-        colors.addWidget(self.palette)
+        self.color_picker = Palette(str(DEFAULT["color"]))
+        self.color_picker.changed.connect(self.color_changed)
+        colors.addWidget(self.color_picker)
         layout.addLayout(colors, 13)
         layout.addWidget(rule(True))
         levels = col(gap=12)
@@ -63,7 +64,7 @@ class PresetPanel(QFrame):
         for index, name in enumerate((tr("Single"), tr("2–8 colors"), tr("Rainbow"))):
             choice = button(name, style="chip")
             choice.setCheckable(True)
-            choice.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
+            choice.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
             self.schemes_group.addButton(choice, index)
             line.addWidget(choice, 11 if index == 1 else 8)
         self.schemes_group.idClicked.connect(self.select_scheme)
@@ -88,10 +89,10 @@ class PresetPanel(QFrame):
         if mode == GARLAND:
             self.select_scheme(1)
         elif mode == 0:
-            self.palette.show_stops(False)
+            self.color_picker.show_stops(False)
             self.schemes_group.button(0).setChecked(True)
             self.refresh()
-        elif mode in (6, 8) and not self.palette.multiple:
+        elif mode in (6, 8) and not self.color_picker.multiple:
             self.select_scheme(2)
         else:
             self.refresh()
@@ -99,26 +100,26 @@ class PresetPanel(QFrame):
     def select_scheme(self, index):
         self.schemes_group.button(index).setChecked(True)
         mode = self.mode.currentData()
-        if self.palette.multiple and index == 0:
-            self.palette.single = self.palette.sample.value
+        if self.color_picker.multiple and index == 0:
+            self.color_picker.single = self.color_picker.sample.value
         if (
             index == 1
-            and not self.palette.multiple
+            and not self.color_picker.multiple
             and mode != GARLAND
-            and self.palette.stops == GARLAND_COLORS
+            and self.color_picker.stops == GARLAND_COLORS
         ):
-            first = rgb(self.palette.color)
+            first = rgb(self.color_picker.color)
             second = GARLAND_COLORS[1] if first != GARLAND_COLORS[1] else GARLAND_COLORS[0]
-            self.palette.show_stops(True, (first, second))
+            self.color_picker.show_stops(True, (first, second))
         else:
-            self.palette.show_stops(index == 1)
+            self.color_picker.show_stops(index == 1)
         if mode == 0 or (index == 0 and mode in (6, 8)):
             self.mode.setData(16 if index == 1 else 1)
         else:
             self.refresh()
 
     def color_changed(self):
-        if self.palette.multiple:
+        if self.color_picker.multiple:
             self.refresh()
         else:
             self.select_scheme(0)
@@ -126,16 +127,18 @@ class PresetPanel(QFrame):
     def profile(self) -> dict:
         mode = self.mode.currentData()
         result = {
-            "schema": 2 if self.palette.multiple or mode == GARLAND else 1,
+            "schema": 2 if self.color_picker.multiple or mode == GARLAND else 1,
             "mode": mode,
-            "color": self.palette.color,
+            "color": self.color_picker.color,
             "rainbow": self.rainbow,
             "brightness": self.bright.slider.value(),
             "speed": self.speed.slider.value(),
             "direction": self.direction.currentData(),
         }
-        if self.palette.multiple:
-            result["palette"] = ["#" + bytes(color).hex() for color in self.palette.stops]
+        if self.color_picker.multiple:
+            result["palette"] = [
+                "#" + bytes(color).hex() for color in self.color_picker.stops
+            ]
         return result
 
     def load(self, profile):
@@ -145,9 +148,9 @@ class PresetPanel(QFrame):
         stops = tuple(map(rgb, profile.get("palette", [])))
         scheme = 1 if stops else 2 if profile["rainbow"] else 0
         self.schemes_group.button(scheme).setChecked(True)
-        self.palette.show_stops(False)
-        self.palette.set_color(profile["color"], False)
-        self.palette.show_stops(bool(stops), stops)
+        self.color_picker.show_stops(False)
+        self.color_picker.set_color(profile["color"], False)
+        self.color_picker.show_stops(bool(stops), stops)
         self.bright.slider.setValue(profile["brightness"])
         self.speed.slider.setValue(profile["speed"])
         self.loading = False
@@ -160,8 +163,12 @@ class PresetPanel(QFrame):
         vertical = mode == 10
         directional = mode in DIRECTIONAL
         with QSignalBlocker(self.direction):
-            for i in range(4):
-                self.direction.model().item(i).setEnabled((i >= 2) == vertical)
+            model = self.direction.model()
+            if isinstance(model, QStandardItemModel):
+                for i in range(4):
+                    item = model.item(i)
+                    if item is not None:
+                        item.setEnabled((i >= 2) == vertical)
             if directional and (self.direction.currentIndex() >= 2) != vertical:
                 self.direction.setCurrentIndex(
                     self.direction.currentIndex() % 2 + (2 if vertical else 0)
@@ -182,7 +189,7 @@ class PresetPanel(QFrame):
             return self.scene.frame(t, hits)
         return effect(
             self.mode.currentData(),
-            rgb(self.palette.color),
+            rgb(self.color_picker.color),
             self.rainbow,
             self.bright.slider.value(),
             self.speed.slider.value(),
@@ -195,10 +202,10 @@ class PresetPanel(QFrame):
         if mode == 0 or not self.bright.slider.value():
             return tr("Key lighting will turn off.")
         if self.live:
-            if self.scene.triggers:
+            if self.scene and self.scene.triggers:
                 return tr("Reactive palette. Start listens for key presses on this S75 Pro.")
             return tr("Animation plays over USB while Studio is open.")
-        if self.palette.multiple:
+        if self.color_picker.multiple:
             return tr("Apply saves the gradient to all 80 keys.")
         if mode == 2:
             return tr("Keys light up on press and gradually fade.")

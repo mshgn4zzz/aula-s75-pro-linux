@@ -1,3 +1,4 @@
+import os
 import struct
 import tempfile
 import unittest
@@ -16,6 +17,15 @@ class DisplayTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
+
+    def test_image_import_rejects_special_files_before_opening_them(self):
+        path = self.root / "example.png"
+        os.mkfifo(path)
+        with (
+            patch.object(display.Image, "open", side_effect=AssertionError),
+            self.assertRaises(ValueError),
+        ):
+            display.read_image(path, False)
 
     def test_exact_rgb565_little_endian_and_padding(self):
         frame = Image.frombytes(

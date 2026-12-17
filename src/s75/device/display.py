@@ -26,7 +26,9 @@ _BLUE = [value >> 3 for value in range(256)]
 def read_image(
     path: str | Path, fit: bool, cancelled: Callable[[], bool] | None = None
 ) -> tuple[list[DisplayFrame], bool]:
-    frames = []
+    if not Path(path).is_file():
+        raise ValueError(tr("Couldn’t open this file. Choose a different image."))
+    frames: list[DisplayFrame] = []
     resize = ImageOps.pad if fit else ImageOps.fit
     with Image.open(path, formats=IMAGE_FORMATS) as image:
         for index, frame in enumerate(ImageSequence.Iterator(image)):

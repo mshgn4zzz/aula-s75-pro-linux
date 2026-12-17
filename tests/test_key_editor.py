@@ -62,19 +62,19 @@ class KeyEdits(unittest.TestCase):
         self.assertEqual(editor.selection, {39})
         self.assertEqual(lights.board.selection, {39})
         self.assertIn("W", editor.badge.text())
-        self.assertEqual(set(editor.modes), set(range(20)))
-        self.assertTrue(all(b.isVisible() for b in editor.modes.values()))
-        self.assertTrue(editor.modes[0].isChecked())
+        self.assertEqual(set(editor.gallery.buttons), set(range(20)))
+        self.assertTrue(all(b.isVisible() for b in editor.gallery.buttons.values()))
+        self.assertTrue(editor.gallery.buttons[0].isChecked())
         self.assertFalse(
             lights.history or lights.colors or lights.effects or self.device.packets
         )
-        QTest.mouseClick(editor.modes[1], Qt.LeftButton)
+        QTest.mouseClick(editor.gallery.buttons[1], Qt.LeftButton)
         self.enter_color("#A3B4C5")
         self.assertEqual(lights.colors, {39: (163, 180, 197)})
         self.assertFalse(lights.effects)
         self.click(56)
-        self.assertTrue(editor.modes[0].isChecked())
-        QTest.mouseClick(editor.modes[16], Qt.LeftButton)
+        self.assertTrue(editor.gallery.buttons[0].isChecked())
+        QTest.mouseClick(editor.gallery.buttons[16], Qt.LeftButton)
         self.enter_color("1248DE")
         self.assertEqual(lights.effects[56].mode, 16)
         self.assertEqual(lights.colors[56], (18, 72, 222))
@@ -83,7 +83,7 @@ class KeyEdits(unittest.TestCase):
         for i in [39, 39, 57, 57, 56]:
             self.click(i)
             self.assertEqual(lights.profile(), state)
-        self.assertTrue(editor.modes[16].isChecked())
+        self.assertTrue(editor.gallery.buttons[16].isChecked())
         self.assertEqual(editor.hex.text(), "#1248DE")
         self.click(39)
         self.assertEqual(editor.hex.text(), "#A3B4C5")
@@ -95,12 +95,12 @@ class KeyEdits(unittest.TestCase):
         self.click(56)
         for mode in range(2, 20):
             with self.subTest(mode=mode):
-                editor.modes[mode].click()
+                editor.gallery.buttons[mode].click()
                 editor.color_modes[2].click()
                 self.assertTrue(lights.effects[56].rainbow)
                 self.enter_color("#FF0000")
                 self.assertEqual(lights.effects[56].mode, mode)
-                self.assertTrue(editor.modes[mode].isChecked())
+                self.assertTrue(editor.gallery.buttons[mode].isChecked())
                 self.assertFalse(lights.effects[56].rainbow)
                 frames = {lights.scene.frame(k / 20, {56: 0.0})[56] for k in range(100)}
                 self.assertTrue(all(g == b == 0 for r, g, b in frames))
@@ -128,7 +128,7 @@ class KeyEdits(unittest.TestCase):
         self.click(56)
         editor.set_color("#E05522")
         self.click(39)
-        editor.modes[8].click()
+        editor.gallery.buttons[8].click()
         editor.color_modes[1].click()
         self.enter_color("#1A9700")
         self.assertEqual(lights.profile()["schema"], 3)
@@ -164,7 +164,7 @@ class KeyEdits(unittest.TestCase):
         state = lights.profile()
         editor.groups["WASD"].click()
         self.assertEqual(editor.selection, {39, 56, 57, 58})
-        self.assertFalse(any(b.isChecked() for b in editor.modes.values()))
+        self.assertFalse(any(b.isChecked() for b in editor.gallery.buttons.values()))
         self.assertEqual(lights.profile(), state)
         editor.set_color("#9BCDEF")
         self.assertEqual({lights.colors[i] for i in editor.selection}, {(155, 205, 239)})
@@ -175,7 +175,7 @@ class KeyEdits(unittest.TestCase):
         self.assertEqual(lights.effects[57].speed, 4)
         lights.undo()
         self.assertEqual(lights.profile(), state)
-        editor.modes[10].click()
+        editor.gallery.buttons[10].click()
         self.assertEqual({lights.effects[i].direction for i in editor.selection}, {2})
         editor.directions[3].click()
         self.assertEqual({lights.effects[i].direction for i in editor.selection}, {3})
@@ -183,15 +183,15 @@ class KeyEdits(unittest.TestCase):
         self.click(59, Qt.ControlModifier)
         self.assertEqual(editor.selection, {39, 56, 57, 58, 59})
         self.click(96)
-        self.assertFalse(editor.modes[2].isEnabled())
-        self.assertTrue(editor.modes[6].isEnabled())
-        editor.modes[6].click()
+        self.assertFalse(editor.gallery.buttons[2].isEnabled())
+        self.assertTrue(editor.gallery.buttons[6].isEnabled())
+        editor.gallery.buttons[6].click()
         editor.groups["Все"].click()
-        editor.modes[2].click()
+        editor.gallery.buttons[2].click()
         self.assertEqual(len(lights.scene.triggers), 79)
         self.assertEqual(lights.effects[96].mode, 6)
         self.assertEqual(editor.selection, set(KEYS) - {96})
-        self.assertTrue(editor.modes[2].isChecked())
+        self.assertTrue(editor.gallery.buttons[2].isChecked())
         self.assertTrue(editor.speed.isVisible())
         editor.speed.setValue(5)
         self.assertEqual({lights.effects[i].speed for i in editor.selection}, {5})
@@ -204,7 +204,7 @@ class KeyEdits(unittest.TestCase):
         self.assertEqual(lights.colors, {39: (18, 190, 52)})
         self.assertFalse(lights.effects)
         editor.set_color("#12BE34")
-        editor.modes[1].click()
+        editor.gallery.buttons[1].click()
         self.enter_color("ZZZ")
         self.assertEqual(editor.hex.text(), "#12BE34")
         self.assertEqual(len(lights.history), 1)
@@ -213,7 +213,7 @@ class KeyEdits(unittest.TestCase):
         self.click(56)
         self.click(39)
         lights.redo()
-        self.assertTrue(editor.modes[1].isChecked())
+        self.assertTrue(editor.gallery.buttons[1].isChecked())
         self.assertEqual(lights.colors, {39: (18, 190, 52)})
         self.assertFalse(self.device.packets)
 
@@ -221,7 +221,7 @@ class KeyEdits(unittest.TestCase):
         editor, lights = self.editor, self.lights
         editor.groups["Стрелки"].click()
         self.assertEqual(editor.selection, {99, 100, 101, 102})
-        editor.modes[2].click()
+        editor.gallery.buttons[2].click()
         self.assertEqual(set(lights.effects), editor.selection)
         lights.switch(0)
         self.assertFalse(lights.board.selection)
@@ -239,7 +239,7 @@ class KeyEdits(unittest.TestCase):
     def test_hex_clicking_second_then_first_and_swatches(self):
         lights, editor = self.lights, self.editor
         self.click(38)
-        QTest.mouseClick(editor.modes[16], Qt.LeftButton)
+        QTest.mouseClick(editor.gallery.buttons[16], Qt.LeftButton)
         self.assertTrue(editor.color_modes[2].isChecked())
         QTest.mouseClick(editor.swatches[0], Qt.LeftButton)
         self.assertTrue(editor.color_modes[0].isChecked())
@@ -281,7 +281,7 @@ class KeyEdits(unittest.TestCase):
     def test_sliders_undo_a_drag_in_one_step(self):
         lights, editor = self.lights, self.editor
         self.click(39)
-        editor.modes[11].click()
+        editor.gallery.buttons[11].click()
         self.app.processEvents()
         for slider in [editor.hue, editor.speed, lights.paint_bright.slider]:
             with self.subTest(slider=slider.accessibleName()):
@@ -310,7 +310,7 @@ class KeyEdits(unittest.TestCase):
     def test_hex_click_to_replace_focus_loss_commits_to_original_key(self):
         lights, editor = self.lights, self.editor
         self.click(39)
-        editor.modes[1].click()
+        editor.gallery.buttons[1].click()
         self.app.processEvents()
         QTest.mouseClick(editor.hex, Qt.LeftButton)
         self.assertTrue(editor.hex.hasSelectedText())
@@ -324,7 +324,7 @@ class KeyEdits(unittest.TestCase):
     def test_reactive_preview_pauses_when_idle_and_wakes_on_selection(self):
         lights, editor = self.lights, self.editor
         self.click(39)
-        editor.modes[2].click()
+        editor.gallery.buttons[2].click()
         self.assertTrue(lights.animation.isActive())
         self.assertNotEqual(lights.board.colors[39], (0, 0, 0))
         lights.touches[39] -= 4
@@ -339,7 +339,7 @@ class KeyEdits(unittest.TestCase):
     def test_key_shortcuts_copy_paste_delete_select_all_and_escape(self):
         lights, editor = self.lights, self.editor
         self.click(39)
-        editor.modes[10].click()
+        editor.gallery.buttons[10].click()
         editor.color_modes[1].click()
         editor.set_color("#0261F0")
 
@@ -384,7 +384,7 @@ class KeyEdits(unittest.TestCase):
                 self.click(39)
                 self.assertEqual(lights.board.geometry(), rect)
                 self.assertEqual(editor.selection, {39})
-                editor.modes[16].click()
+                editor.gallery.buttons[16].click()
                 editor.color_modes[1].click()
                 self.window.message("Проверка расположения элементов")
                 for _ in range(3):
@@ -405,7 +405,7 @@ class KeyEdits(unittest.TestCase):
                 for b in [
                     *editor.targets,
                     *editor.fields,
-                    *editor.modes.values(),
+                    *editor.gallery.buttons.values(),
                     *editor.swatches,
                     editor.picker,
                     editor.speed,
@@ -453,7 +453,7 @@ class KeyEdits(unittest.TestCase):
         QTest.keyClick(board, Qt.Key_Right)
         QTest.keyClick(board, Qt.Key_Return)
         self.assertEqual(editor.selection, {58})
-        self.assertTrue(editor.modes[2].isChecked())
+        self.assertTrue(editor.gallery.buttons[2].isChecked())
         self.assertIn(58, lights.touches)
         self.assertEqual(lights.profile(), before)
         self.assertFalse(self.device.packets)
@@ -487,7 +487,7 @@ class KeyEdits(unittest.TestCase):
         )
         self.click(39)
         self.assertEqual(lights.colors[39], (0, 0, 0))
-        editor.modes[7].click()
+        editor.gallery.buttons[7].click()
         self.assertGreater(max(lights.frame(1)[39]), 0)
         lights.undo()
         self.assertEqual(lights.colors[39], (0, 0, 0))

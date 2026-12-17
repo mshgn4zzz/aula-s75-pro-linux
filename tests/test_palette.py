@@ -3,12 +3,13 @@ import unittest
 from unittest.mock import patch
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
 from PySide6.QtTest import QTest
 
 from s75.device import usb
 from s75.device.lighting import LightUpload
 from s75.layout import FN, KEYS, valid_color
-from s75.rgb.palette import GARLAND, GARLAND_COLORS, MAX_COLORS, sample
+from s75.rgb.palette import GARLAND, GARLAND_COLORS, MAX_COLORS, rainbow_color, sample
 from s75.rgb.presets import gradient, preset_scene, studio_profile
 from s75.rgb.profiles import read_profile, rgb_profile, validate
 from s75.rgb.scene import KeyEffect, Scene
@@ -18,6 +19,14 @@ TRIO = ((248, 32, 0), (12, 180, 0), (231, 141, 0))
 
 
 class PaletteRendering(unittest.TestCase):
+    def test_rainbow_rounding_matches_qt_within_one_channel_step(self):
+        for n in range(-130, 10200, 7):
+            hue = n / 10000
+            expected = QColor.fromHsvF(hue % 1, 0.87, 1).getRgb()[:3]
+            actual = rainbow_color(hue)
+            for channel, reference in zip(actual, expected, strict=True):
+                self.assertLessEqual(abs(channel - reference), 1)
+
     def test_interpolation_reaches_every_stop_and_wraps(self):
         for i, stop in enumerate(TRIO):
             self.assertEqual(sample(TRIO, i / len(TRIO)), stop)
@@ -25,6 +34,7 @@ class PaletteRendering(unittest.TestCase):
         self.assertEqual(sample(TRIO, 0), sample(TRIO, 1))
         self.assertEqual(sample(TRIO, 2, loop=False), TRIO[-1])
         self.assertEqual(sample(TRIO, -0.5), sample(TRIO, 0.5))
+        self.assertEqual(sample(TRIO, -1e-18), TRIO[0])
         self.assertAlmostEqual(sample(TRIO, 1 / 6)[0], 130.0)
 
     def test_garland_matches_the_two_color_device_demo(self):
@@ -100,24 +110,24 @@ class PaletteControls(StudioTest):
         panel = self.presets
         panel.mode.setData(GARLAND)
         self.assertTrue(panel.live)
-        self.assertEqual(panel.palette.stops, GARLAND_COLORS)
+        self.assertEqual(panel.color_picker.stops, GARLAND_COLORS)
         self.assertEqual(self.lights.apply.text(), "Запустить")
-        bar = panel.palette.bar
+        bar = panel.color_picker.bar
         for count in range(3, MAX_COLORS + 1):
             bar.add.click()
-            self.assertEqual(len(panel.palette.stops), count)
-            self.assertEqual(panel.palette.target, count - 1)
+            self.assertEqual(len(panel.color_picker.stops), count)
+            self.assertEqual(panel.color_picker.target, count - 1)
         self.assertFalse(bar.add.isEnabled())
         bar.items[2].click()
-        field = panel.palette.hex
+        field = panel.color_picker.hex
         field.selectAll()
         QTest.keyClicks(field, "#123DEF")
         QTest.keyClick(field, Qt.Key_Return)
         self.assertEqual(self.lights.profile()["palette"][2], "#123def")
-        self.assertEqual(panel.palette.stops[:2], GARLAND_COLORS)
+        self.assertEqual(panel.color_picker.stops[:2], GARLAND_COLORS)
         bar.items[1].click()
         bar.remove.click()
-        self.assertEqual(panel.palette.stops[1], (18, 61, 239))
+        self.assertEqual(panel.color_picker.stops[1], (18, 61, 239))
         saved = self.lights.profile()
         self.assertTrue(self.lights.save_draft())
         panel.select_scheme(2)
@@ -173,7 +183,7 @@ class PaletteControls(StudioTest):
             self.lights.apply.click()
             self.wait(lambda: len(self.device.packets) >= 20)
             previous = self.lights.player.scene
-            self.presets.palette.bar.add.click()
+            self.presets.color_picker.bar.add.click()
             self.assertIsNot(self.lights.player.scene, previous)
             self.assertTrue(self.lights.running)
             self.lights.switch(1)

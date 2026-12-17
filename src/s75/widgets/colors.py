@@ -38,24 +38,24 @@ class Track(QSlider):
     picked = Signal(int)
 
     def __init__(self, maximum, title):
-        super().__init__(Qt.Horizontal)
+        super().__init__(Qt.Orientation.Horizontal)
         self.setRange(0, maximum)
         self.setPageStep(1)
         self.setAccessibleName(title)
-        self.setCursor(Qt.PointingHandCursor)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.valueChanged.connect(self.picked.emit)
 
     def _seek(self, e):
         x = (e.position().x() - 7.5) / max(1, self.width() - 15)
         value = round(max(0, min(1, x)) * self.maximum())
         if self.value() == value:
-            if e.type() == QEvent.MouseButtonPress:
+            if e.type() == QEvent.Type.MouseButtonPress:
                 self.picked.emit(value)
         else:
             self.setValue(value)
 
     def mousePressEvent(self, e):
-        if e.button() == Qt.LeftButton:
+        if e.button() == Qt.MouseButton.LeftButton:
             self.setSliderDown(True)
             self._seek(e)
             e.accept()
@@ -67,7 +67,7 @@ class Track(QSlider):
             self._seek(e)
 
     def mouseReleaseEvent(self, e):
-        if e.button() == Qt.LeftButton and self.isSliderDown():
+        if e.button() == Qt.MouseButton.LeftButton and self.isSliderDown():
             self._seek(e)
             self.setSliderDown(False)
             e.accept()
@@ -95,12 +95,12 @@ class Hue(Track):
 
     def paintEvent(self, event):
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(1, (self.height() - 10) / 2, self.width() - 2, 10)
         gradient = QLinearGradient(7.5, 0, self.width() - 7.5, 0)
         for i in range(7):
             gradient.setColorAt(i / 6, QColor.fromHsv(i * 60 % 360, 212, 255))
-        p.setPen(Qt.NoPen)
+        p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(gradient)
         p.drawRoundedRect(r, 5, 5)
         if self.marked or self.hasFocus():
@@ -135,12 +135,12 @@ class MasterLight(QWidget):
 
 class HexField(QLineEdit):
     def focusInEvent(self, event):
-        self._replace = event.reason() == Qt.MouseFocusReason
+        self._replace = event.reason() == Qt.FocusReason.MouseFocusReason
         super().focusInEvent(event)
 
     def mouseReleaseEvent(self, event):
         super().mouseReleaseEvent(event)
-        if event.button() == Qt.LeftButton and getattr(self, "_replace", False):
+        if event.button() == Qt.MouseButton.LeftButton and getattr(self, "_replace", False):
             self._replace = False
             if not self.hasSelectedText():
                 self.selectAll()
@@ -150,21 +150,21 @@ class Swatch(QAbstractButton):
     def __init__(self, value, tip):
         super().__init__()
         self.value = value
-        self.setCursor(Qt.PointingHandCursor)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setCheckable(True)
         self.setToolTip(tip)
         self.setAccessibleName(tip)
-        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         self.setMinimumSize(18, 18)
-        self.setFocusPolicy(Qt.StrongFocus)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
     def paintEvent(self, event):
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
         d = min(self.width(), self.height(), 32)
         r = QRectF((self.width() - d) / 2, (self.height() - d) / 2, d, d)
         p.setOpacity(1 if self.isEnabled() else 0.44)
-        p.setPen(Qt.NoPen)
+        p.setPen(Qt.PenStyle.NoPen)
         if self.value is not None:
             p.setPen(QPen(QColor(0, 0, 0, 33), 1))
             p.setBrush(QColor(self.value))
@@ -175,7 +175,7 @@ class Swatch(QAbstractButton):
             p.setPen(QPen(QColor("#b4c4d2"), 1.8))
             p.drawLine(r.center() - QPointF(4, 0), r.center() + QPointF(4, 0))
         if self.isChecked() or self.hasFocus() or self.underMouse():
-            p.setBrush(Qt.NoBrush)
+            p.setBrush(Qt.BrushStyle.NoBrush)
             p.setPen(QPen(QColor(colors["ink" if self.isChecked() else "muted"]), 1.7))
             p.drawEllipse(r.adjusted(1, 1, -1, -1))
         p.end()

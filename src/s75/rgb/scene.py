@@ -6,11 +6,18 @@ from PySide6.QtGui import QColor
 from s75.geometry import RECTS
 from s75.i18n import tr
 from s75.layout import KEYS, RGB, valid_color
-from s75.rgb.names import EFFECTS
-from s75.rgb.palette import MAX_COLORS, Palette, blend, sample
+from s75.rgb.names import EFFECT_NAMES
+from s75.rgb.palette import (
+    MAX_COLORS,
+    Channels,
+    Palette,
+    blend,
+    rainbow_color,
+    sample,
+    scaled,
+)
 from s75.rgb.render import BLACK, effect
 
-NAMES = dict(EFFECTS)
 REACTIVE = {2, 3, 13, 14, 15}
 DIRECTIONAL = {10, 11, 12, 16, 18}
 DIRECTIONS = (tr("Left"), tr("Right"), tr("Up"), tr("Down"))
@@ -56,7 +63,7 @@ class KeyEffect:
         )
 
     def description(self, color):
-        params = [NAMES[self.mode]]
+        params = [EFFECT_NAMES[self.mode]]
         for value in self.additional:
             color += " + " + QColor(*value).name().upper()
         params.append(tr("Rainbow") if self.rainbow else color)
@@ -102,13 +109,13 @@ class Scene:
     def __init__(self, colors, effects, brightness):
         self.brightness = brightness
         self.base = dict.fromkeys(KEYS, BLACK)
-        self.groups = {}
-        self.reactions = {}
+        self.groups: dict[tuple[KeyEffect, RGB], list[int]] = {}
+        self.reactions: dict[int, tuple[KeyEffect, RGB]] = {}
         if brightness:
             for i, color in colors.items():
                 fx = effects.get(i)
                 if fx is None:
-                    self.base[i] = tuple(round(v * brightness / 5) for v in color)
+                    self.base[i] = scaled(color, brightness=brightness)
                 elif fx.mode in REACTIVE:
                     self.reactions[i] = (fx, color)
                 else:
@@ -134,22 +141,22 @@ class Scene:
             )
         if not self.reactions:
             return out
-        by_mode = {}
+        by_mode: dict[int, dict[int, float]] = {}
         for k, at in (hits or {}).items():
             if k in self.reactions and 0 <= t - at <= 2.2:
                 by_mode.setdefault(self.reactions[k][0].mode, {})[k] = at
         for i, (fx, primary) in self.reactions.items():
-            color = primary
+            active: Channels = primary
             events = by_mode.get(fx.mode, {})
             power = _pulse(i, fx, t, events)
             if fx.rainbow:
                 hue = (i * 0.618 + events.get(i, 0) * 0.28) % 1
-                color = QColor.fromHsvF(hue, 0.87, 1.0).getRgb()[:3]
+                active = rainbow_color(hue)
             elif fx.extra:
-                color = sample(
+                active = sample(
                     (primary, *fx.additional), t * (0.10 + fx.speed * 0.05) + i * 0.075
                 )
             elif fx.secondary is not None:
-                color = blend(color, fx.secondary, min(1.0, 1.6 * (1 - power)))
-            out[i] = tuple(round(v * power * self.brightness / 5) for v in color)
+                active = blend(primary, fx.secondary, min(1.0, 1.6 * (1 - power)))
+            out[i] = scaled(active, power, self.brightness)
         return out

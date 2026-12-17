@@ -1,5 +1,5 @@
 from s75.layout import FN, KEYS, Frame
-from s75.rgb.palette import GARLAND, GARLAND_COLORS, Palette, sample
+from s75.rgb.palette import GARLAND, GARLAND_COLORS, Palette, sample, scaled
 from s75.rgb.profiles import DEFAULT, rgb
 from s75.rgb.render import COORDINATES
 from s75.rgb.scene import DIRECTIONAL, REACTIVE, KeyEffect, Scene
@@ -22,10 +22,7 @@ def gradient(stops: Palette) -> Frame:
     left = min(x for x, _ in COORDINATES.values())
     right = max(x for x, _ in COORDINATES.values())
     return {
-        key: tuple(
-            round(channel)
-            for channel in sample(stops, (x - left) / (right - left), loop=False)
-        )
+        key: scaled(sample(stops, (x - left) / (right - left), loop=False))
         for key, (x, _) in COORDINATES.items()
     }
 

@@ -70,23 +70,31 @@ def supported_model(product: str | None) -> bool:
 
 def find_port(interface: int = 3) -> bytes:
     usage = USAGE_PAGES[interface]
-    ports = {
-        descriptor["path"]
-        for descriptor in hid.enumerate(VID, PID)
-        if descriptor.get("interface_number") == interface
-        and descriptor.get("usage_page") == usage
-        and supported_model(descriptor.get("product_string"))
-        and isinstance(descriptor.get("path"), bytes)
-        and descriptor["path"]
-    }
+    ports: set[bytes] = set()
+    inaccessible: set[bytes] = set()
+    for descriptor in hid.enumerate(VID, PID):
+        path = descriptor.get("path")
+        if (
+            descriptor.get("interface_number") != interface
+            or not supported_model(descriptor.get("product_string"))
+            or not isinstance(path, bytes)
+            or not path
+        ):
+            continue
+        page = descriptor.get("usage_page")
+        if page not in (usage, None, 0):
+            continue
+        if not os.access(path, os.R_OK | os.W_OK):
+            inaccessible.add(path)
+        elif page == usage:
+            ports.add(path)
+    if len(ports | inaccessible) > 1:
+        raise UsbError(tr("Connect only one S75 Pro at a time."))
+    if inaccessible:
+        raise UsbError(tr("USB access denied. Check the udev rule and reconnect the cable."))
     if not ports:
         raise UsbError(tr("Connect the S75 Pro with a data cable and switch to USB mode."))
-    if len(ports) > 1:
-        raise UsbError(tr("Connect only one S75 Pro at a time."))
-    path = ports.pop()
-    if not os.access(path, os.R_OK | os.W_OK):
-        raise UsbError(tr("USB access denied. Check the udev rule and reconnect the cable."))
-    return path
+    return ports.pop()
 
 
 def open_port(interface: int):
@@ -141,6 +149,7 @@ def lighting(
 
 class Controller:
     _fast_frames = False
+    _live_ack: bytes | None = None
 
     def __enter__(self):
         lock = Path(os.environ.get("XDG_RUNTIME_DIR", Path.home())) / ".aula-studio-usb.lock"
@@ -174,14 +183,10 @@ class Controller:
             raise UsbError(tr("Incomplete reply from the keyboard. Reconnect USB."))
         return r[1:]
 
-    def cmd(
-        self, op: int, b2: int = 0, count: int = 0, read: bool = True, delay: float = 0.035
-    ) -> bytes | None:
+    def cmd(self, op: int, b2: int = 0, count: int = 0, *, delay: float = 0.035) -> bytes:
         for attempt in range(3):
             time.sleep(delay if not attempt else 0.055)
             self.send(command(op, b2, count))
-            if not read:
-                return None
             time.sleep(delay)
             reply = self.receive()
             if reply[:2] != bytes([4, op]):
@@ -214,7 +219,8 @@ class Controller:
                 tr("Write interrupted. Reconnect the keyboard. {error}", error=exc)
             ) from exc
         if apply:
-            self.cmd(0xF0, read=False)
+            time.sleep(0.035)
+            self.send(command(0xF0))
         return end
 
     def battery(self) -> int:
@@ -297,7 +303,7 @@ class Controller:
             self.cmd(2, delay=0.012)
         if any(data[i * 4] != i for i in KEYS):
             raise UsbError(tr("Couldn’t read all the colors. Try again."))
-        return {i: tuple(data[i * 4 + 1 : i * 4 + 4]) for i in KEYS}
+        return {i: (data[i * 4 + 1], data[i * 4 + 2], data[i * 4 + 3]) for i in KEYS}
 
     def _live_status(self, op, count=0):
         self.send(command(op, count=count))
@@ -324,7 +330,7 @@ class Controller:
 
     def live(self, colors: Frame) -> bool:
         if colors.keys() != KEYS.keys() or not all(
-            valid_color(color) for color in colors.values()
+            type(key) is int and valid_color(color) for key, color in colors.items()
         ):
             raise ValueError("Expected 80 RGB values")
         frame = b"".join(bytes([i, *colors[i]]) for i in KEYS)

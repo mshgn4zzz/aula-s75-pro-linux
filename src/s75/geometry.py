@@ -5,8 +5,8 @@ from s75.layout import KEYS, ROWS
 W, H = 954, 404
 RECTS = {}
 for r, keys in enumerate(ROWS):
-    x = 0
-    for _, _, idx in keys:
+    x = 0.0
+    for _label, _code, idx in keys:
         width = {
             103: 2,
             37: 1.5,

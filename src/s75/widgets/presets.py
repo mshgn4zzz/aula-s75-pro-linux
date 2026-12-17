@@ -5,6 +5,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QColorDialog, QFrame, QSizePolicy, QWidget
 
 from s75.i18n import tr
+from s75.layout import RGB
 from s75.rgb.palette import GARLAND_COLORS, MAX_COLORS, next_color, reordered
 from s75.widgets.colors import SWATCHES, HexField, Hue, Swatch, Track
 from s75.widgets.common import button, col, label, row
@@ -17,7 +18,7 @@ class Palette(QWidget):
     def __init__(self, color: str):
         super().__init__()
         self.multiple = False
-        self.stops = GARLAND_COLORS
+        self.stops: tuple[RGB, ...] = GARLAND_COLORS
         self.target = 0
         self.swatches = []
         box = col(self, gap=4)
@@ -49,7 +50,7 @@ class Palette(QWidget):
         container = row(field, gap=4)
         container.setContentsMargins(2, 0, 4, 0)
         self.sample = Swatch(None, tr("Choose color"))
-        self.sample.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        self.sample.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.sample.setFixedSize(28, 28)
         self.sample.setCheckable(False)
         self.sample.clicked.connect(self.pick)
@@ -60,7 +61,7 @@ class Palette(QWidget):
         self.hex.setAccessibleName(tr("HEX color code"))
         self.hex.editingFinished.connect(self.from_text)
         self.hex.setMinimumWidth(76)
-        self.hex.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
+        self.hex.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
         container.addWidget(self.hex, 1)
         custom.addWidget(field, 1)
         custom.addWidget(button(tr("Palette"), self.pick, "quiet", "palette"))
@@ -111,7 +112,7 @@ class Palette(QWidget):
             raise ValueError(tr("Check the profile color"))
         if self.multiple:
             stops = list(self.stops)
-            stops[self.target] = color.getRgb()[:3]
+            stops[self.target] = (color.red(), color.green(), color.blue())
             self.stops = tuple(stops)
             self.bar.display(self.stops, self.target)
         else:
@@ -125,7 +126,7 @@ class Palette(QWidget):
         self.hex.setToolTip("")
         self.sample.value = color.name()
         self.sample.update()
-        self.hue.show_color(color.getRgb()[:3])
+        self.hue.show_color((color.red(), color.green(), color.blue()))
         for swatch in self.swatches:
             swatch.setChecked(swatch.value == self.hex.text())
 

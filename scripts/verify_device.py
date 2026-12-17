@@ -147,16 +147,16 @@ def verify(seconds: int) -> None:
                     )
                     if window.worker and lights.zone == 1:
                         lights.editor.select({39, 56, 57, 58})
-                        lights.editor.modes[16].click()
+                        lights.editor.gallery.buttons[16].click()
                         lights.editor.set_color("#35aaff")
                         lights.editor.add_color_button.click()
                         check(lights.editor.extended, "Could not add a per-key color")
                         window.switch(4)
                     elif window.worker:
                         for _ in range(MAX_COLORS - 2):
-                            lights.presets.palette.bar.add.click()
+                            lights.presets.color_picker.bar.add.click()
                         check(
-                            len(lights.presets.palette.stops) == MAX_COLORS,
+                            len(lights.presets.color_picker.stops) == MAX_COLORS,
                             "Palette incomplete",
                         )
                         window.switch(4)

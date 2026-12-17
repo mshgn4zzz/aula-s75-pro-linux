@@ -1,6 +1,7 @@
 import logging
 import os
 from collections.abc import Callable
+from functools import partial
 
 from PySide6.QtCore import QLibraryInfo, QSize, Qt, QThread, QTimer, QTranslator, Signal, Slot
 from PySide6.QtGui import QIcon, QKeySequence, QShortcut
@@ -44,10 +45,19 @@ def read_charge() -> int:
 class Worker(QThread):
     progress = Signal(int)
 
-    def __init__(self, task: Callable, preview: bool, continuous: bool):
+    def __init__(
+        self,
+        task: Callable,
+        preview: bool,
+        continuous: bool,
+        progress: Callable[[int], None] | None,
+    ):
         super().__init__()
         self.setObjectName("S75 USB")
-        self.task = task
+        self.task: Callable = task
+        if progress is not None:
+            self.progress.connect(progress)
+            self.task = partial(task, self.progress.emit)
         self.error = ""
         self.result = None
         self.preview = preview
@@ -71,10 +81,11 @@ class Window(QWidget):
         self.setWindowTitle("S75 Studio — AULA S75 Pro")
         self.resize(1176, 792)
         self.setMinimumSize(850, 600)
-        self.worker = None
+        self.worker: Worker | None = None
+        self.callback: Callable | None = None
         self.requested_language = LANGUAGE
         self.connected = None
-        self.revision = None
+        self.revision: tuple[bytes | None, str] = (None, "")
         self.closing = False
         self.flash = QTimer(self)
         self.flash.setSingleShot(True)
@@ -86,7 +97,7 @@ class Window(QWidget):
         self.rail = self.navigation()
         body.addWidget(self.rail)
         self.pages = QStackedWidget()
-        self.pages.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
+        self.pages.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         self.lights = Lights(self)
         self.stop_mix.clicked.connect(self.lights.stop_preview.set)
         self.mapping = Mapping(self)
@@ -125,8 +136,8 @@ class Window(QWidget):
         top.addWidget(self.model)
         self.feedback = label("", "feedback", True)
         self.feedback.setContentsMargins(8, 3, 8, 3)
-        self.feedback.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        self.feedback.setAlignment(Qt.AlignCenter)
+        self.feedback.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.feedback.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.feedback.hide()
         status = QWidget()
         center = row(status, gap=0)
@@ -179,12 +190,13 @@ class Window(QWidget):
             item.setCheckable(True)
             item.setIconSize(QSize(23, 23))
             set_symbol(item, symbol)
-            item.setFocusPolicy(Qt.StrongFocus)
-            item.setCursor(Qt.PointingHandCursor)
-            item.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+            item.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            item.setCursor(Qt.CursorShape.PointingHandCursor)
+            item.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
             self.nav.addButton(item, index)
             self.rail_layout.addWidget(item)
-            QShortcut(QKeySequence(f"Alt+{index + 1}"), self, activated=item.click)
+            shortcut = QShortcut(QKeySequence(f"Alt+{index + 1}"), self)
+            shortcut.activated.connect(item.click)
         self.nav.idClicked.connect(self.switch)
         return rail
 
@@ -195,8 +207,12 @@ class Window(QWidget):
         self.rail.setFixedWidth(56 if compact else 97)
         self.rail_layout.setContentsMargins(6, 14, 7, 14)
         for item in self.nav.buttons():
+            if not isinstance(item, QToolButton):
+                continue
             item.setToolButtonStyle(
-                Qt.ToolButtonIconOnly if compact else Qt.ToolButtonTextUnderIcon
+                Qt.ToolButtonStyle.ToolButtonIconOnly
+                if compact
+                else Qt.ToolButtonStyle.ToolButtonTextUnderIcon
             )
             item.setFixedHeight(46 if compact else 66)
         margin = 14 if compact else 24
@@ -238,9 +254,12 @@ class Window(QWidget):
 
     def toggle_theme(self):
         choice = "dark" if colors["action"] == "#ffffff" else "light"
-        apply_theme(QApplication.instance(), choice)
+        app = QApplication.instance()
+        if not isinstance(app, QApplication):
+            return
+        apply_theme(app, choice)
         self.update_theme_icon()
-        self.lights.editor.refresh_icons()
+        self.lights.editor.gallery.refresh_icons()
         self.lights.paint_bright.refresh_icon()
         try:
             remember(theme=choice, language=self.requested_language)
@@ -308,7 +327,17 @@ class Window(QWidget):
         if msg and not error and (not self.worker or self.worker.continuous):
             self.flash.start(5200)
 
-    def run(self, msg, task, done, progress=None, *, preview=False, continuous=False):
+    def run(
+        self,
+        msg,
+        task,
+        done,
+        progress=None,
+        *,
+        finished=None,
+        preview=False,
+        continuous=False,
+    ):
         if self.worker:
             if self.worker.continuous:
                 self.message(tr("Stop USB playback before writing to the keyboard."))
@@ -317,9 +346,9 @@ class Window(QWidget):
         if not self.connected:
             self.message(self.revision[1], True)
             return False
-        self.worker = Worker(task, preview, continuous)
-        if progress:
-            self.worker.progress.connect(progress)
+        self.worker = Worker(task, preview, continuous, progress)
+        if finished is not None:
+            self.worker.finished.connect(finished)
         self.callback = done
         self.worker.finished.connect(self.complete)
         self.update_availability()
@@ -342,6 +371,8 @@ class Window(QWidget):
     @Slot()
     def complete(self):
         worker, callback = self.worker, self.callback
+        if worker is None or callback is None:
+            return
         self.worker = self.callback = None
         if worker.continuous:
             self.stop_mix.hide()
@@ -398,9 +429,9 @@ def create_app():
     app.setWindowIcon(QIcon(str(ASSETS / "studio.svg")))
     app.setStyle("Fusion")
     apply_theme(app, default_theme())
-    app.translation = QTranslator(app)
-    if LANGUAGE != "en" and app.translation.load(
-        f"qtbase_{LANGUAGE}", QLibraryInfo.path(QLibraryInfo.TranslationsPath)
+    translation = QTranslator(app)
+    if LANGUAGE != "en" and translation.load(
+        f"qtbase_{LANGUAGE}", QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
     ):
-        app.installTranslator(app.translation)
+        app.installTranslator(translation)
     return app

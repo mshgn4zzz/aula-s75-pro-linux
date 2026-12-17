@@ -33,19 +33,19 @@ class Keyboard(QWidget):
     def __init__(self):
         super().__init__()
         self.setMouseTracking(True)
-        self.setFocusPolicy(Qt.StrongFocus)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAccessibleName(
             tr("S75 Pro keyboard. Use the arrow keys to select and Space to activate.")
         )
         self.setMinimumSize(550, 210)
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.colors = {}
         self.overrides = {}
         self.details = {}
         self.reactive = set()
         self.selected = None
         self.multiselect = False
-        self.selection = frozenset()
+        self.selection: frozenset[int] = frozenset()
         self._drag_point = None
         self._subtract = False
         self.side_mode = None
@@ -55,7 +55,7 @@ class Keyboard(QWidget):
         self.base = None
         self._fonts = {}
         self._base_signature = None
-        self.scale = 1
+        self.scale = 1.0
         self.origin = QPointF()
 
     def sizeHint(self):
@@ -74,9 +74,9 @@ class Keyboard(QWidget):
         self._fonts.clear()
         pixmap = QPixmap(ceil(W * self.scale * ratio), ceil(H * self.scale * ratio))
         pixmap.setDevicePixelRatio(ratio)
-        pixmap.fill(Qt.transparent)
+        pixmap.fill(Qt.GlobalColor.transparent)
         with QPainter(pixmap) as painter:
-            painter.setRenderHint(QPainter.Antialiasing)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             painter.scale(self.scale, self.scale)
             chassis(painter)
         self.base = pixmap
@@ -86,7 +86,7 @@ class Keyboard(QWidget):
         key = (text, width)
         if key not in self._fonts:
             font = QFont(self.font())
-            font.setWeight(QFont.DemiBold)
+            font.setWeight(QFont.Weight.DemiBold)
             size = 13 if len(text) > 3 else 15 if len(text) > 1 else 18
             font.setPixelSize(min(24, max(size, round(10.2 / self.scale))))
             measure = QFontMetricsF(font).horizontalAdvance(text)
@@ -109,7 +109,7 @@ class Keyboard(QWidget):
             p.setBrush(light)
             p.drawRoundedRect(rect, 5.8, 5.8)
             light.setAlpha(215)
-            p.setPen(Qt.NoPen)
+            p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(light)
             p.drawRoundedRect(EDGE[index], 1.6, 1.6)
             shade = QColor(*(min(255, round(148 + channel * 0.58)) for channel in rgb))
@@ -117,7 +117,7 @@ class Keyboard(QWidget):
             shade = QColor("#c5cad5")
         if chosen or hovered:
             p.setBrush(QColor(238, 244, 255, 30 if hovered else 22))
-            p.setPen(QPen(QColor("#bdceff"), 1.8) if hovered else Qt.NoPen)
+            p.setPen(QPen(QColor("#bdceff"), 1.8) if hovered else Qt.PenStyle.NoPen)
             p.drawRoundedRect(face, 4.5, 4.5)
             shade = QColor("#ffffff")
         if chosen:
@@ -128,9 +128,9 @@ class Keyboard(QWidget):
         if text:
             p.setFont(self._label_font(text, face.width()))
             p.setPen(shade)
-            p.drawText(face, Qt.AlignCenter, text)
+            p.drawText(face, Qt.AlignmentFlag.AlignCenter, text)
         else:
-            p.setPen(QPen(shade, 2.5, Qt.SolidLine, Qt.RoundCap))
+            p.setPen(QPen(shade, 2.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             y = face.center().y() + 6
             p.drawLine(QPointF(face.center().x() - 29, y), QPointF(face.center().x() + 29, y))
 
@@ -140,7 +140,7 @@ class Keyboard(QWidget):
             (self.width() - W * self.scale) / 2, (self.height() - H * self.scale) / 2
         )
         with QPainter(self) as painter:
-            painter.setRenderHint(QPainter.Antialiasing)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             painter.translate(self.origin)
             painter.drawPixmap(0, 0, self._background())
             painter.scale(self.scale, self.scale)
@@ -154,7 +154,7 @@ class Keyboard(QWidget):
         return next((i for i, r in RECTS.items() if r.contains(point)), None)
 
     def event(self, e):
-        if e.type() == QEvent.ToolTip and self.editable and self.details:
+        if e.type() == QEvent.Type.ToolTip and self.editable and self.details:
             i = self.at(e.pos().toPointF())
             if i in self.details:
                 QToolTip.showText(e.globalPos(), self.details[i], self)
@@ -164,7 +164,10 @@ class Keyboard(QWidget):
         return super().event(e)
 
     def _begin_selection(self, key, modifiers):
-        extend = bool(modifiers & (Qt.ControlModifier | Qt.ShiftModifier))
+        extend = bool(
+            modifiers
+            & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier)
+        )
         self._subtract = extend and key in self.selection
         keys = self.selection if extend else frozenset()
         self.selectionChanged.emit(keys - {key} if self._subtract else keys | {key})
@@ -184,7 +187,7 @@ class Keyboard(QWidget):
             return
         i = self.at(e.position())
         if self.multiselect:
-            if e.button() == Qt.LeftButton:
+            if e.button() == Qt.MouseButton.LeftButton:
                 self.hover = i
                 self.drag = i is not None
                 self._drag_point = e.position()
@@ -192,15 +195,15 @@ class Keyboard(QWidget):
                     self._begin_selection(i, e.modifiers())
                 elif not e.modifiers():
                     self.selectionChanged.emit(frozenset())
-            elif i and e.button() == Qt.RightButton:
+            elif i and e.button() == Qt.MouseButton.RightButton:
                 if i not in self.selection:
                     self.selectionChanged.emit(frozenset({i}))
                 self.menuRequested.emit(e.globalPosition().toPoint())
             return
-        if i and e.button() in (Qt.LeftButton, Qt.RightButton):
+        if i and e.button() in (Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton):
             self.hover = i
             self.drag = True
-            self.pressed.emit(i, int(e.button() == Qt.RightButton))
+            self.pressed.emit(i, int(e.button() == Qt.MouseButton.RightButton))
 
     def mouseReleaseEvent(self, e):
         if self.multiselect and self.drag and self.editable:
@@ -217,9 +220,9 @@ class Keyboard(QWidget):
         if self.hover == i:
             return
         self.hover = i
-        self.setCursor(Qt.PointingHandCursor if i else Qt.ArrowCursor)
+        self.setCursor(Qt.CursorShape.PointingHandCursor if i else Qt.CursorShape.ArrowCursor)
         if i and self.drag and not self.multiselect:
-            self.pressed.emit(i, int(bool(e.buttons() & Qt.RightButton)))
+            self.pressed.emit(i, int(bool(e.buttons() & Qt.MouseButton.RightButton)))
         self.update()
 
     def leaveEvent(self, e):
@@ -232,20 +235,20 @@ class Keyboard(QWidget):
             return
         if self.hover is None:
             self.hover = next(iter(self.selection), 1)
-        if e.key() in (Qt.Key_Space, Qt.Key_Return, Qt.Key_Delete):
+        if e.key() in (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Delete):
             if self.multiselect:
-                if e.key() == Qt.Key_Delete:
+                if e.key() == Qt.Key.Key_Delete:
                     self.clearRequested.emit()
                 else:
                     self._begin_selection(self.hover, e.modifiers())
             else:
-                self.pressed.emit(self.hover, int(e.key() == Qt.Key_Delete))
-        elif e.key() in (Qt.Key_Up, Qt.Key_Down, Qt.Key_Left, Qt.Key_Right):
+                self.pressed.emit(self.hover, int(e.key() == Qt.Key.Key_Delete))
+        elif e.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down, Qt.Key.Key_Left, Qt.Key.Key_Right):
             x, y = {
-                Qt.Key_Up: (0, -1),
-                Qt.Key_Down: (0, 1),
-                Qt.Key_Left: (-1, 0),
-                Qt.Key_Right: (1, 0),
+                Qt.Key.Key_Up: (0, -1),
+                Qt.Key.Key_Down: (0, 1),
+                Qt.Key.Key_Left: (-1, 0),
+                Qt.Key.Key_Right: (1, 0),
             }[e.key()]
             a = RECTS[self.hover].center()
             options = {}
@@ -254,7 +257,7 @@ class Keyboard(QWidget):
                 if v.x() * x + v.y() * y > 20:
                     options[i] = hypot(v.x() * (1 if x else 3), v.y() * (1 if y else 6))
             if options:
-                self.hover = min(options, key=options.get)
+                self.hover = min(options, key=options.__getitem__)
         else:
             super().keyPressEvent(e)
             return

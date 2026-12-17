@@ -74,7 +74,7 @@ def encode_macros(macros: dict) -> bytes:
             raise ValueError(tr("This project exceeds the keyboard’s macro memory."))
         struct.pack_into("<I", data, slot * 4, len(data))
         data.extend(struct.pack("<H6x", len(steps)))
-        held = set()
+        held: set[tuple[str, int]] = set()
         try:
             for step in steps:
                 data.extend(_event(step, held))

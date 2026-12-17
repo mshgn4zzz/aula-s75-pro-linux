@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from s75.device.display import SIZE, read_image, sync, upload
+from s75.device.display import SIZE, DisplayFrame, read_image, sync, upload
 from s75.i18n import tr
 from s75.widgets.colors import Track
 from s75.widgets.common import Combo, button, col, confirm, label, panel, row, rule
@@ -29,7 +29,7 @@ class Decoder(QThread):
         self.setObjectName("S75 image decoder")
         self.path = path
         self.fit = fit
-        self.result = None
+        self.result: tuple[list[DisplayFrame], bool] | None = None
         self.error = ""
 
     def run(self):
@@ -55,7 +55,7 @@ class Display(QWidget):
         self.host = host
         self.frames = []
         self.path = None
-        self.decoder = None
+        self.decoder: Decoder | None = None
         self.pending = False
         self.paused = False
         self.index = 0
@@ -80,25 +80,25 @@ class Display(QWidget):
         self.preview_stack = stack
         drop = QPushButton()
         drop.setObjectName("drop")
-        drop.setCursor(Qt.PointingHandCursor)
+        drop.setCursor(Qt.CursorShape.PointingHandCursor)
         drop.setAccessibleName(tr("Open file"))
         drop.clicked.connect(self.pick)
         hints = col(drop, gap=12)
         hints.addStretch()
         glyph = label("")
         glyph.setPixmap(icon("upload", "#9cbaff", 34).pixmap(34, 34))
-        glyph.setAlignment(Qt.AlignCenter)
+        glyph.setAlignment(Qt.AlignmentFlag.AlignCenter)
         hints.addWidget(glyph)
         prompt = label(tr("Drop a file here\nor click to browse"), "dropHint", True)
-        prompt.setAlignment(Qt.AlignCenter)
+        prompt.setAlignment(Qt.AlignmentFlag.AlignCenter)
         hints.addWidget(prompt)
         size = label("135 × 240", "resolution")
-        size.setAlignment(Qt.AlignCenter)
+        size.setAlignment(Qt.AlignmentFlag.AlignCenter)
         hints.addWidget(size)
         hints.addStretch()
         stack.addWidget(drop)
         self.preview = label("")
-        self.preview.setAlignment(Qt.AlignCenter)
+        self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         stack.addWidget(self.preview)
         layout.addWidget(device)
         self.transport = QWidget()
@@ -224,6 +224,8 @@ class Display(QWidget):
     @Slot()
     def decoded(self):
         job, self.decoder = self.decoder, None
+        if job is None:
+            return
         job.deleteLater()
         if self.host.closing:
             QTimer.singleShot(0, self.host.close)
@@ -240,7 +242,7 @@ class Display(QWidget):
         title = job.path.name
         self.filename.setToolTip(title)
         short = self.filename.fontMetrics().elidedText(
-            title, Qt.ElideMiddle, max(150, self.filename.width() - 90)
+            title, Qt.TextElideMode.ElideMiddle, max(150, self.filename.width() - 90)
         )
         self.filename.setText(
             tr("{name}  ·  Frames: {count}", name=short, count=len(self.frames))
@@ -279,9 +281,12 @@ class Display(QWidget):
         frame, delay = self.frames[self.index]
         width, height = SIZE
         pixels = frame.tobytes()
-        image = QImage(pixels, width, height, width * 3, QImage.Format_RGB888)
+        image = QImage(pixels, width, height, width * 3, QImage.Format.Format_RGB888)
         pixmap = QPixmap.fromImage(image).scaled(
-            202, 360, Qt.KeepAspectRatio, Qt.SmoothTransformation
+            202,
+            360,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
         )
         self.preview.setPixmap(pixmap)
         with QSignalBlocker(self.timeline):
@@ -309,10 +314,10 @@ class Display(QWidget):
         frames = tuple(self.frames)
         if self.host.run(
             tr("Uploading image…"),
-            lambda: upload(frames, self.host.worker.progress.emit),
+            lambda report: upload(frames, report),
             lambda _: self.host.message(tr("Image uploaded.")),
             self.progress.setValue,
+            finished=self.progress.hide,
         ):
             self.progress.setValue(0)
             self.progress.show()
-            self.host.worker.finished.connect(self.progress.hide)

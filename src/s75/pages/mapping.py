@@ -25,7 +25,7 @@ class Mapping(QWidget):
     def __init__(self, host):
         super().__init__()
         self.host = host
-        self.maps = [{}, {}]
+        self.maps: list[dict[int, int]] = [{}, {}]
         self.current = 1
         root = col(self, gap=12)
         top = row()

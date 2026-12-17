@@ -33,7 +33,7 @@ class Macros(QWidget):
         super().__init__()
         self.host = host
         self.library = {}
-        self.maps = [{}, {}]
+        self.maps: list[dict[int, int | dict[str, int]]] = [{}, {}]
         root = col(self, gap=15)
         top = row()
         top.addWidget(label(tr("Macros"), "title"))
@@ -72,8 +72,8 @@ class Macros(QWidget):
         )
         a.addWidget(self.empty)
         tools = row()
-        tools.addWidget(button(tr("Up"), lambda: self.move(-1), glyph="up"))
-        tools.addWidget(button(tr("Down"), lambda: self.move(1), glyph="down"))
+        tools.addWidget(button(tr("Up"), lambda: self.move_step(-1), glyph="up"))
+        tools.addWidget(button(tr("Down"), lambda: self.move_step(1), glyph="down"))
         tools.addStretch()
         tools.addWidget(button(tr("Delete"), self.remove, glyph="trash"))
         a.addLayout(tools)
@@ -190,7 +190,7 @@ class Macros(QWidget):
             self.refresh()
             self.events.setCurrentRow(min(i, self.events.count() - 1))
 
-    def move(self, delta):
+    def move_step(self, delta):
         i = self.events.currentRow()
         j = i + delta
         actions = self.steps()

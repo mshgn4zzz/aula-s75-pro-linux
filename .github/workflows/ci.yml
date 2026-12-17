@@ -48,5 +48,10 @@ jobs:
           python -m pip install dist/*.whl
           python -m pip check
           s75-studio --version
+      - name: Check types
+        if: matrix.python == '3.13'
+        run: |
+          python -m pip install mypy==2.5.0
+          python -m mypy
       - name: Test without a keyboard
         run: python -m unittest discover -v

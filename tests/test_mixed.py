@@ -65,17 +65,17 @@ class Mixed(unittest.TestCase):
         lights = self.lights
         editor = lights.editor
         editor.select((56,))
-        editor.modes[6].click()
+        editor.gallery.buttons[6].click()
         editor.select((57,))
-        editor.modes[16].click()
+        editor.gallery.buttons[16].click()
         editor.speed.setValue(4)
         editor.directions[1].click()
         editor.set_color("#00ff00")
         editor.select((58,))
-        editor.modes[2].click()
+        editor.gallery.buttons[2].click()
         editor.set_color("#ff3300")
         editor.select((39,))
-        editor.modes[1].click()
+        editor.gallery.buttons[1].click()
         editor.set_color("#112233")
         f, g = lights.frame(10), lights.frame(10.73)
         self.assertEqual(set(f), set(KEYS))
@@ -154,14 +154,14 @@ class Mixed(unittest.TestCase):
         self.assertEqual(editor.speed.value(), 4)
         self.assertTrue(editor.directions[1].isChecked())
         editor.select((57,))
-        editor.modes[0].click()
+        editor.gallery.buttons[0].click()
         self.assertNotIn(57, lights.effects)
         self.assertNotIn(57, lights.colors)
         lights.undo()
         self.assertIn(57, lights.effects)
-        self.assertTrue(editor.modes[16].isChecked())
+        self.assertTrue(editor.gallery.buttons[16].isChecked())
         editor.select((56, 57))
-        editor.modes[1].click()
+        editor.gallery.buttons[1].click()
         self.assertNotIn(56, lights.effects)
         self.assertNotIn(57, lights.effects)
         self.assertIn(38, lights.effects)
@@ -205,7 +205,7 @@ class Mixed(unittest.TestCase):
         for mode in range(1, 20):
             with self.subTest(mode=mode):
                 lights.editor.select((56, 57, 58))
-                lights.editor.modes[mode].click()
+                lights.editor.gallery.buttons[mode].click()
                 if mode == 1:
                     self.assertFalse(lights.effects)
                 else:
@@ -220,14 +220,14 @@ class Mixed(unittest.TestCase):
                     self.assertEqual(lights.scene.frame(0)[56], BLACK)
                     self.assertNotEqual(lights.scene.frame(0, {56: 0.0})[56], BLACK)
         lights.editor.select((56, 57))
-        lights.editor.modes[0].click()
+        lights.editor.gallery.buttons[0].click()
         self.assertEqual(set(lights.effects), {58})
         self.assertEqual(set(lights.colors), {58})
 
     def test_continuous_mode_is_volatile_editable_and_stoppable(self):
         lights = self.lights
         lights.editor.select((56,))
-        lights.editor.modes[6].click()
+        lights.editor.gallery.buttons[6].click()
         with patch.object(usb.Controller, "stored_light", return_value=None):
             lights.apply.click()
             self.wait(lambda: len(self.device.packets) >= 33)
@@ -240,7 +240,7 @@ class Mixed(unittest.TestCase):
             self.assertTrue(lights.running)
             self.window.switch(0)
             lights.editor.select((39,))
-            lights.editor.modes[1].click()
+            lights.editor.gallery.buttons[1].click()
             lights.editor.set_color("#fa7011")
             self.wait(lambda: lights.board.colors[39] == (250, 112, 17))
             self.wait(lambda: any(b"\x27\xfa\x70\x11" in p for p in self.device.packets))
@@ -303,8 +303,8 @@ class Mixed(unittest.TestCase):
         QTest.mouseRelease(board, Qt.LeftButton, Qt.NoModifier, at(57))
         self.assertEqual(editor.selection, {56, 57})
         self.assertFalse(lights.history or lights.colors or lights.effects)
-        self.assertTrue(all(b.isVisible() for b in editor.modes.values()))
-        editor.modes[16].click()
+        self.assertTrue(all(b.isVisible() for b in editor.gallery.buttons.values()))
+        editor.gallery.buttons[16].click()
         editor.directions[1].click()
         editor.speed.setValue(2)
         self.assertEqual(set(lights.effects), {56, 57})
@@ -313,10 +313,10 @@ class Mixed(unittest.TestCase):
         QTest.mouseClick(board, Qt.LeftButton, Qt.ControlModifier, at(56))
         self.assertEqual(lights.profile(), initial)
         self.assertEqual(editor.selection, {57})
-        self.assertTrue(editor.modes[16].isChecked())
+        self.assertTrue(editor.gallery.buttons[16].isChecked())
         self.assertTrue(editor.directions[1].isChecked())
         self.assertEqual(editor.speed.value(), 2)
-        editor.modes[0].click()
+        editor.gallery.buttons[0].click()
         self.assertEqual(set(lights.effects), {56})
         lights.undo()
         self.assertEqual(lights.profile(), initial)
@@ -370,7 +370,7 @@ class Mixed(unittest.TestCase):
         self.window.message("Идёт показ по USB")
         for mode in (2, 16, 8, 3):
             lights.editor.select((58,))
-            lights.editor.modes[mode].click()
+            lights.editor.gallery.buttons[mode].click()
             for _ in range(3):
                 self.app.processEvents()
             self.assertLess(lights.board.geometry().bottom(), lights.tools.geometry().top())
@@ -379,7 +379,7 @@ class Mixed(unittest.TestCase):
             self.assertLessEqual(
                 lights.hint.heightForWidth(lights.hint.width()), lights.hint.height()
             )
-            for b in lights.editor.modes.values():
+            for b in lights.editor.gallery.buttons.values():
                 self.assertTrue(b.isVisible() and b.isEnabled())
                 self.assertGreaterEqual(
                     b.width(), b.fontMetrics().horizontalAdvance(b.text()) + 6
@@ -388,7 +388,7 @@ class Mixed(unittest.TestCase):
     def test_idle_reactive_board_does_not_flood_usb(self):
         lights = self.lights
         lights.editor.select((39,))
-        lights.editor.modes[2].click()
+        lights.editor.gallery.buttons[2].click()
         with (
             patch.object(usb.Controller, "stored_light", return_value=None),
             patch("s75.device.reactive.KeyPulses._open", return_value=[]),
@@ -399,7 +399,7 @@ class Mixed(unittest.TestCase):
             self.wait(lambda: time.monotonic() > end)
             self.assertEqual(self.device.packets.count(usb.command(0x20, 0, 5)), 1)
             lights.editor.select((39,))
-            lights.editor.modes[1].click()
+            lights.editor.gallery.buttons[1].click()
             lights.editor.set_color("#19308b")
             self.wait(lambda: lights.board.colors[39] == (25, 48, 139), timeout=0.4)
             self.window.stop_mix.click()
@@ -408,7 +408,7 @@ class Mixed(unittest.TestCase):
     def test_mixed_preview_reaches_smooth_cadence_and_stops_automatically(self):
         lights = self.lights
         lights.editor.select(KEYS)
-        lights.editor.modes[16].click()
+        lights.editor.gallery.buttons[16].click()
         with patch.object(usb.Controller, "stored_light", return_value=None):
             lights.test.click()
             job = self.window.worker
@@ -668,11 +668,11 @@ class Mixed(unittest.TestCase):
     def test_non_directional_effect_does_not_inherit_a_hidden_direction(self):
         lights = self.lights
         lights.editor.select((56,))
-        lights.editor.modes[6].click()
+        lights.editor.gallery.buttons[6].click()
         lights.editor.select((57,))
-        lights.editor.modes[16].click()
+        lights.editor.gallery.buttons[16].click()
         lights.editor.directions[1].click()
-        lights.editor.modes[6].click()
+        lights.editor.gallery.buttons[6].click()
         self.assertEqual(lights.effects[56], lights.effects[57])
 
     def test_preview_uses_press_and_drops_filter_on_cancel(self):
@@ -709,7 +709,7 @@ class Mixed(unittest.TestCase):
 
         lights = self.lights
         lights.editor.select(KEYS)
-        lights.editor.modes[16].click()
+        lights.editor.gallery.buttons[16].click()
         with (
             patch.object(usb.Controller, "stored_light", return_value=None),
             patch.object(KeyPulses, "_open", side_effect=AssertionError("unexpected input")),
@@ -734,7 +734,7 @@ class Mixed(unittest.TestCase):
         lights.undo()
         self.assertFalse(lights.colors or lights.effects)
         lights.editor.select(KEYS)
-        lights.editor.modes[2].click()
+        lights.editor.gallery.buttons[2].click()
         self.assertNotIn(96, lights.effects)
         self.assertEqual(len(lights.scene.triggers), 79)
         self.assertFalse(self.device.packets)

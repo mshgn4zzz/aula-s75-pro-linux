@@ -56,7 +56,7 @@ def valid_color(value: object) -> bool:
     )
 
 
-def indexed(mapping: dict, allowed) -> dict:
+def indexed(mapping: object, allowed) -> dict:
     if not isinstance(mapping, dict):
         raise ValueError("Invalid profile entries")
     result = {}

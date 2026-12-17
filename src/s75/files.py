@@ -6,7 +6,10 @@ from typing import Any
 
 from PySide6.QtCore import QIODevice, QSaveFile, QStandardPaths
 
-DATA = Path(QStandardPaths.writableLocation(QStandardPaths.ConfigLocation)) / "aula-studio"
+DATA = (
+    Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.ConfigLocation))
+    / "aula-studio"
+)
 MAX_BYTES = 1 << 20
 Profile = dict[str, Any]
 
@@ -33,7 +36,7 @@ def write_bytes(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     file = QSaveFile(str(path))
     if (
-        not file.open(QIODevice.WriteOnly)
+        not file.open(QIODevice.OpenModeFlag.WriteOnly)
         or file.write(data) != len(data)
         or not file.commit()
     ):

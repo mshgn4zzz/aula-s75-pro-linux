@@ -26,6 +26,7 @@ EFFECTS = list(
         )
     )
 )
+EFFECT_NAMES = dict(EFFECTS)
 BAR = [
     (32, tr("Rainbow flow")),
     (33, tr("Spectrum")),

@@ -54,6 +54,7 @@ def install_launcher() -> Path:
 
 def configure_logging() -> None:
     directory = _xdg_root("XDG_STATE_HOME", ".local/state") / "s75-studio"
+    handler: logging.Handler
     try:
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         handler = RotatingFileHandler(

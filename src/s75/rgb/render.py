@@ -1,9 +1,7 @@
 from math import atan2, cos, hypot, pi, sin
 
-from PySide6.QtGui import QColor
-
 from s75.geometry import RECTS, H, W
-from s75.rgb.palette import blend, sample
+from s75.rgb.palette import Channels, blend, rainbow_color, sample, scaled
 
 BLACK = (0, 0, 0)
 COORDINATES = {i: (rect.center().x() / W, rect.center().y() / H) for i, rect in RECTS.items()}
@@ -27,7 +25,7 @@ def effect(
     if mode == 0 or not bright:
         return dict.fromkeys(keys, BLACK)
     if mode == 1 and not rainbow:
-        return dict.fromkeys(keys, tuple(round(value * bright / 5) for value in rgb))
+        return dict.fromkeys(keys, scaled(rgb, brightness=bright))
     t = seconds * (0.17 + speed * 0.13)
     if direction in (0, 2):
         t = -t
@@ -75,8 +73,9 @@ def effect(
         elif mode in (14, 19):
             u = 0.5 + 0.46 * sin(pi * t) if mode == 19 else t % 1
             power = max(0.035, 1 - abs(x - u) * 5)
+        color: Channels
         if rainbow or (indices is None and mode in (6, 8)):
-            color = QColor.fromHsvF(phase, 0.87, 1.0).getRgb()[:3]
+            color = rainbow_color(phase)
         elif stops:
             position = abs(t) * 0.24 if mode in (7, 17) else phase
             color = sample(stops, position)
@@ -90,5 +89,5 @@ def effect(
             color = rgb
             if mode in (6, 8):
                 power = 0.16 + 0.84 * (0.5 + 0.5 * cos(phase * 2 * pi))
-        result[i] = tuple(round(c * power * bright / 5) for c in color)
+        result[i] = scaled(color, power, bright)
     return result

@@ -38,6 +38,27 @@ class PacketSafety(unittest.TestCase):
             ):
                 self.assertEqual(usb.find_port(), descriptor["path"])
 
+    def test_missing_usage_page_reports_permissions_without_opening_a_device(self):
+        descriptor = {
+            "interface_number": 3,
+            "product_string": "SONiX AULA-S75Pro",
+            "path": b"/dev/mock",
+        }
+        with patch.object(usb.hid, "device") as device:
+            for entry in (descriptor, dict(descriptor, usage_page=0)):
+                with patch.object(usb.hid, "enumerate", return_value=[entry]):
+                    with (
+                        patch("os.access", return_value=False),
+                        self.assertRaisesRegex(usb.UsbError, "udev"),
+                    ):
+                        usb.open_port(3)
+                    with (
+                        patch("os.access", return_value=True),
+                        self.assertRaises(usb.UsbError),
+                    ):
+                        usb.open_port(3)
+            device.assert_not_called()
+
     def test_index_and_hid_usage_must_be_integers(self):
         for bad in ({True: 4}, {1: 4.0}, {96: 4}, {1: 175}, {None: 4}, {1: []}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
@@ -55,6 +76,8 @@ class PacketSafety(unittest.TestCase):
         ):
             for bad in (
                 {},
+                {True: (1, 2, 3)} | frame,
+                {1.0: (1, 2, 3)} | frame,
                 frame | {1: (0, 0)},
                 frame | {1: (True, 0, 1)},
                 frame | {20: (256, 0, 0)},

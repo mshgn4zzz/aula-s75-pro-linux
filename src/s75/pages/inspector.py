@@ -8,7 +8,7 @@ from PySide6.QtCore import (
     Qt,
     QTimer,
 )
-from PySide6.QtGui import QColor, QIcon
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QColorDialog,
     QFrame,
@@ -21,12 +21,12 @@ from PySide6.QtWidgets import (
 from s75.i18n import tr
 from s75.layout import FN, KEYS
 from s75.rgb.palette import MAX_COLORS, next_color, reordered
-from s75.rgb.scene import DIRECTIONAL, DIRECTIONS, NAMES, REACTIVE, KeyEffect
+from s75.rgb.scene import DIRECTIONAL, DIRECTIONS, KeyEffect
 from s75.widgets.colors import DEFAULT_COLOR, SWATCHES, HexField, Hue, Swatch, Track
 from s75.widgets.common import button, col, label, row, rule
-from s75.widgets.icons import icon
+from s75.widgets.gallery import TITLES, EffectGallery
 from s75.widgets.stops import StopBar, add_button
-from s75.widgets.theme import colors, set_symbol
+from s75.widgets.theme import set_symbol
 
 GROUPS = {
     tr("All"): frozenset(KEYS),
@@ -34,58 +34,6 @@ GROUPS = {
     tr("Arrows"): frozenset((99, 100, 101, 102)),
     "F1–F12": frozenset(range(2, 14)),
 }
-COLUMNS = (
-    (tr("Light"), (1, 7, 4, 17, 0)),
-    (tr("Colors"), (6, 8, 16, 11, 5)),
-    (tr("Motion"), (9, 10, 12, 18, 19)),
-    (tr("On press"), (2, 3, 13, 14, 15)),
-)
-TITLES = {**NAMES, 0: tr("Off"), 1: tr("Solid color")}
-SHORT = {**TITLES, 2: tr("Flash"), 3: tr("Fade out")}
-GLYPHS = [
-    "off",
-    "sun",
-    "flash",
-    "fade",
-    "glint",
-    "flutter",
-    "kaleidoscope",
-    "breathe",
-    "rainbow",
-    "outwards",
-    "scroll",
-    "wave",
-    "spin",
-    "burst",
-    "beam",
-    "ripple",
-    "flow",
-    "pulse",
-    "diagonal",
-    "pendulum",
-]
-TOOLTIPS = [
-    tr("Turn off the selected keys"),
-    tr("One steady color"),
-    tr("Lights up on press, then fades"),
-    tr("Dims on press, then lights up again"),
-    tr("Brief flashes at random intervals"),
-    tr("Gentle, independent cycles of light"),
-    tr("Each key cycles through colors at a different phase"),
-    tr("All selected keys brighten and dim in sync"),
-    tr("All selected keys change hue together"),
-    tr("Rings spread from the center of the keyboard"),
-    tr("Light moves up or down the rows"),
-    tr("A curved wave moves across the selected keys"),
-    tr("A beam rotates around the center of the keyboard"),
-    tr("A flash spreads from the pressed key to nearby keys with this effect"),
-    tr("Light travels along the column of the pressed key"),
-    tr("Two rings spread across keys with this effect"),
-    tr("Light flows from left to right or in reverse"),
-    tr("Two quick pulses in time"),
-    tr("Light moves diagonally"),
-    tr("A band of light moves back and forth"),
-]
 
 
 def _common(values):
@@ -109,12 +57,11 @@ class KeyEditor(QFrame):
     def __init__(self, lights):
         super().__init__()
         self.lights = lights
-        self.selection = frozenset()
+        self.selection: frozenset[int] = frozenset()
         self.copied = None
         self.default_color = DEFAULT_COLOR
         self.target = 0
         self.extended = False
-        self.refresh_icons()
         self._compact = None
         self._narrow = None
         self.setObjectName("keyEditor")
@@ -122,12 +69,13 @@ class KeyEditor(QFrame):
         self.root.addLayout(self._toolbar())
         self.root.addWidget(rule())
         self.stack = QStackedWidget()
-        self.stack.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
+        self.stack.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         self.welcome = self._welcome()
         self.stack.addWidget(self.welcome)
         self.inspector = QWidget()
         self.content = row(self.inspector, gap=14)
-        self.content.addLayout(self._gallery(), 1)
+        self.gallery = EffectGallery(self.pick_mode)
+        self.content.addLayout(self.gallery, 1)
         self.content.addWidget(rule(True))
         self.settings = self._settings()
         self.content.addWidget(self.settings)
@@ -136,25 +84,15 @@ class KeyEditor(QFrame):
         self._adapt(False, False)
         self.refresh()
 
-    def refresh_icons(self):
-        self.icons = {
-            (mode, active): icon(symbol, colors["focus" if active else "subtle"], 17)
-            for mode, symbol in enumerate(GLYPHS)
-            for active in (True, False)
-        }
-        if hasattr(self, "modes") and not self._narrow:
-            for mode, item in self.modes.items():
-                item.setIcon(self.icons[mode, item.isChecked()])
-
     def _toolbar(self):
         bar = row(gap=5)
         self.badge = label("", "badge")
-        self.badge.setAlignment(Qt.AlignCenter)
+        self.badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.badge.setMinimumWidth(32)
         bar.addWidget(self.badge)
         bar.addSpacing(3)
         self.summary = label("", "assignment")
-        self.summary.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.summary.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         bar.addWidget(self.summary, 1)
         self.choose = label(tr("Select"), "muted")
         bar.addWidget(self.choose)
@@ -183,14 +121,14 @@ class KeyEditor(QFrame):
             "", self.lights.redo, "small", "redo", tr("Redo  ·  Ctrl+Shift+Z")
         )
         self.more = button("", self.menu, "small", "more", tr("More actions"))
-        self.actions = [
+        self.edit_actions = [
             self.copy_button,
             self.paste_button,
             self.back,
             self.forward,
             self.more,
         ]
-        for b in self.actions:
+        for b in self.edit_actions:
             bar.addWidget(b)
         return bar
 
@@ -225,7 +163,7 @@ class KeyEditor(QFrame):
         right.addStretch()
         right.addWidget(self.intro_title)
         right.addWidget(self.intro_text)
-        right.addWidget(self.intro_action, 0, Qt.AlignLeft)
+        right.addWidget(self.intro_action, 0, Qt.AlignmentFlag.AlignLeft)
         right.addStretch()
         layout.addLayout(right, 4)
         return w
@@ -235,26 +173,6 @@ class KeyEditor(QFrame):
             self.select(self.lights.colors)
         else:
             self.lights.mix_example()
-
-    def _gallery(self):
-        self.modes = {}
-        self.columns = []
-        self.gallery = row(gap=7)
-        for title, items in COLUMNS:
-            c = col(gap=4)
-            self.columns.append(c)
-            c.addWidget(label(title, "category"))
-            for mode in items:
-                b = button(SHORT[mode], lambda m=mode: self.pick_mode(m), "mode")
-                b.setCheckable(True)
-                b.setAccessibleName(TITLES[mode])
-                b.setToolTip(TOOLTIPS[mode])
-                b.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
-                b.setIconSize(QSize(17, 17))
-                self.modes[mode] = b
-                c.addWidget(b, 1)
-            self.gallery.addLayout(c, 12 if items[0] == 1 else 10)
-        return self.gallery
 
     def _settings(self):
         w = QWidget()
@@ -267,7 +185,7 @@ class KeyEditor(QFrame):
         for i, caption in enumerate((tr("One color"), tr("2–8 colors"), tr("Rainbow"))):
             b = button(caption, lambda i=i: self.pick_scheme(i), "chip")
             b.setCheckable(True)
-            b.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
+            b.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
             self.color_modes.append(b)
             h.addWidget(b, 10 if i != 2 else 8)
         self.options.addWidget(self.schemes)
@@ -305,7 +223,7 @@ class KeyEditor(QFrame):
             content = row(box, gap=2)
             content.setContentsMargins(2, 0, 3, 0)
             b = Swatch(None, tr("First color") if n == 0 else tr("Second color"))
-            b.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+            b.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
             b.clicked.connect(
                 lambda _, n=n: self.dialog() if self.extended else self.pick_target(n)
             )
@@ -319,7 +237,7 @@ class KeyEditor(QFrame):
             )
             field.setMaxLength(7)
             field.setMinimumWidth(61)
-            field.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
+            field.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
             field.editingFinished.connect(lambda n=n: self.from_text(n))
             field.installEventFilter(self)
             self.fields.append(field)
@@ -375,12 +293,10 @@ class KeyEditor(QFrame):
         )
         self.root.setSpacing(5 if compact else 8)
         self.content.setSpacing(9 if narrow else 14)
-        self.gallery.setSpacing(5 if narrow else 7)
+        self.gallery.adapt(narrow, compact)
         self.options.setSpacing(4 if compact else 7)
-        for c in self.columns:
-            c.setSpacing(2 if compact else 4)
         height = 26 if compact else 30
-        for b in self.actions:
+        for b in self.edit_actions:
             b.setFixedSize(height + 1, height)
         for b in [
             self.badge,
@@ -400,14 +316,11 @@ class KeyEditor(QFrame):
         for b in [
             self.summary,
             *self.groups.values(),
-            *self.modes.values(),
             *self.color_modes,
             self.picker,
         ]:
             b.style().unpolish(b)
             b.style().polish(b)
-        for m, b in self.modes.items():
-            b.setIcon(self.icons[m, b.isChecked()] if not narrow else QIcon())
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -426,7 +339,7 @@ class KeyEditor(QFrame):
         self.target = 0
         self.refresh()
         if self.lights.running:
-            self.lights.setFocus(Qt.MouseFocusReason)
+            self.lights.setFocus(Qt.FocusReason.MouseFocusReason)
         else:
             self.lights.preview_presses(self.selection)
 
@@ -475,18 +388,7 @@ class KeyEditor(QFrame):
         )
         self.badge.setToolTip(", ".join(KEYS[i][0] for i in KEYS if i in self.selection))
         self.summary.setText(TITLES.get(mode, tr("Mixed effects")))
-        for m, b in self.modes.items():
-            checked = m == mode
-            b.setChecked(checked)
-            if not self._narrow and b.icon().cacheKey() != self.icons[m, checked].cacheKey():
-                b.setIcon(self.icons[m, checked])
-            blocked = self.selection == {FN} and m in REACTIVE
-            b.setEnabled(not blocked)
-            b.setToolTip(
-                tr("The keyboard does not report Fn presses separately")
-                if blocked
-                else TOOLTIPS[m]
-            )
+        self.gallery.select(mode, only_fn=self.selection == {FN})
         animated = [fx for _, fx in values if fx]
         only_motion = len(animated) == len(values)
         self.schemes.setVisible(only_motion)
@@ -508,7 +410,7 @@ class KeyEditor(QFrame):
             b.setChecked(scheme == n)
         if scheme != 1 or self.target >= (length or 1):
             self.target = 0
-        self.extended = scheme == 1 and length > 2
+        self.extended = scheme == 1 and length is not None and length > 2
         if only_motion:
             speed = _common(fx.speed for fx in animated)
             self.speed_value.setText(f"{speed} / 5" if speed is not None else tr("Mixed"))
@@ -575,7 +477,7 @@ class KeyEditor(QFrame):
         if (
             not self.extended
             and obj in self.fields
-            and event.type() == QEvent.FocusIn
+            and event.type() == QEvent.Type.FocusIn
             and self.selection
         ):
             self.target = self.fields.index(obj)
@@ -592,7 +494,7 @@ class KeyEditor(QFrame):
             updates[i] = transform(*values)
         self.lights.update_keys(updates)
         if self.lights.running and not (self.hue.isSliderDown() or self.speed.isSliderDown()):
-            self.lights.setFocus(Qt.MouseFocusReason)
+            self.lights.setFocus(Qt.FocusReason.MouseFocusReason)
 
     def pick_mode(self, mode):
         self.target = 0
@@ -694,7 +596,8 @@ class KeyEditor(QFrame):
             self.refresh()
 
     def set_color(self, text):
-        color = QColor(text).getRgb()[:3]
+        value = QColor(text)
+        color = (value.red(), value.green(), value.blue())
         if self.target == 0 and any(color):
             self.default_color = color
 

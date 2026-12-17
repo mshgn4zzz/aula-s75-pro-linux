@@ -70,7 +70,7 @@ def icon(name: str, color: str = "#576475", size: int = 20) -> QIcon:
     )
     pixmap = QPixmap(size * 2, size * 2)
     pixmap.setDevicePixelRatio(2)
-    pixmap.fill(Qt.transparent)
+    pixmap.fill(Qt.GlobalColor.transparent)
     with QPainter(pixmap) as painter:
         QSvgRenderer(svg.encode("ascii")).render(painter, QRectF(0, 0, size, size))
     return QIcon(pixmap)

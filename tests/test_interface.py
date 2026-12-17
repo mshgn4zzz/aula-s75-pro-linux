@@ -27,6 +27,14 @@ def drag_event(pos, mime):
 
 
 class Interface(StudioTest):
+    def test_navigation_shortcuts_select_the_matching_section(self):
+        for index in (1, 2, 3, 4, 0):
+            QTest.keyClick(self.window, str(index + 1), Qt.AltModifier)
+            self.flush()
+            self.assertEqual(self.window.pages.currentIndex(), index)
+            self.assertEqual(self.window.nav.checkedId(), index)
+        usb.open_port.assert_not_called()
+
     def test_discovery_and_changing_pages_never_open_usb(self):
         for index in range(5):
             self.window.nav.button(index).click()
@@ -79,7 +87,7 @@ class Interface(StudioTest):
         self.assertEqual(len(self.device.packets), 1)
 
     def test_picker_does_not_cover_text_after_theme_switch(self):
-        palette = self.presets.palette
+        palette = self.presets.color_picker
         self.addCleanup(apply_theme, self.app, "light")
         for theme in ("light", "dark"):
             apply_theme(self.app, theme)
@@ -114,7 +122,7 @@ class Interface(StudioTest):
 
     def test_reorder_palette_by_pointer_and_keyboard(self):
         self.presets.mode.setData(GARLAND)
-        palette = self.presets.palette
+        palette = self.presets.color_picker
         palette.bar.add.click()
         self.flush()
         a, b, c = palette.stops
@@ -196,6 +204,33 @@ class MediaInterface(StudioTest):
 
     def loaded(self):
         self.wait(lambda: self.page.decoder is None)
+
+    def test_display_upload_delivers_progress_to_the_ui_thread(self):
+        main_thread = threading.get_ident()
+        workers, updates = [], []
+        self.page.frames = [(Image.new("RGB", display.SIZE, "blue"), 100)]
+        self.window.update_availability()
+
+        def transfer(frames, report):
+            workers.append(threading.get_ident())
+            report(30)
+            report(100)
+
+        self.page.progress.valueChanged.connect(
+            lambda n: updates.append((n, threading.get_ident()))
+        )
+        with (
+            patch("s75.pages.display.confirm", return_value=True),
+            patch("s75.pages.display.upload", side_effect=transfer),
+        ):
+            self.page.send.click()
+            self.wait(lambda: self.window.worker is None)
+        self.assertEqual(len(workers), 1)
+        self.assertNotEqual(workers[0], main_thread)
+        self.assertEqual(updates, [(30, main_thread), (100, main_thread)])
+        self.assertTrue(self.page.progress.isHidden())
+        self.assertTrue(self.page.send.isEnabled())
+        self.assertFalse(self.device.packets)
 
     def test_drop_scrub_pause_and_replace(self):
         path = self.root / "example.gif"
