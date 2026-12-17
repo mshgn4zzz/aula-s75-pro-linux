@@ -16,9 +16,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from s75 import __version__
+from s75 import __version__, background
+from s75.device import radio
 from s75.device.usb import Controller, UsbError, battery_text, find_port
 from s75.i18n import tr
+from s75.pages.background import configure
 from s75.pages.display import Display
 from s75.pages.guide import Guide
 from s75.pages.lighting import Lights
@@ -53,7 +55,7 @@ class Worker(QThread):
         progress: Callable[[int], None] | None,
     ):
         super().__init__()
-        self.setObjectName("S75 USB")
+        self.setObjectName("S75 device")
         self.task: Callable = task
         if progress is not None:
             self.progress.connect(progress)
@@ -65,7 +67,8 @@ class Worker(QThread):
 
     def run(self):
         try:
-            self.result = self.task()
+            with background.foreground():
+                self.result = self.task()
         except Exception as exc:
             logging.getLogger(__name__).exception("Device operation failed")
             if isinstance(exc, OSError):
@@ -85,7 +88,8 @@ class Window(QWidget):
         self.callback: Callable | None = None
         self.requested_language = LANGUAGE
         self.connected = None
-        self.revision: tuple[bytes | None, str] = (None, "")
+        self.receiver: radio.Receiver | None = None
+        self.revision: tuple[bytes | radio.Receiver | None, str] = (None, "")
         self.closing = False
         self.flash = QTimer(self)
         self.flash.setSingleShot(True)
@@ -99,7 +103,7 @@ class Window(QWidget):
         self.pages = QStackedWidget()
         self.pages.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         self.lights = Lights(self)
-        self.stop_mix.clicked.connect(self.lights.stop_preview.set)
+        self.stop_mix.clicked.connect(self.stop_playback)
         self.mapping = Mapping(self)
         self.macros = Macros(self)
         self.display = Display(self)
@@ -113,6 +117,7 @@ class Window(QWidget):
         self.poll.timeout.connect(self.detect)
         self.poll.start()
         self.detect()
+        self.update_background()
         if self.lights.restore_error:
             self.message(self.lights.restore_error, True)
 
@@ -159,7 +164,7 @@ class Window(QWidget):
             self.check_charge,
             "quiet",
             "battery",
-            tr("Read the estimated battery level over USB"),
+            tr("Read the battery level"),
         )
         top.addWidget(self.charge)
         divider = rule(True)
@@ -266,52 +271,110 @@ class Window(QWidget):
         except OSError as exc:
             self.message(str(exc), True)
 
+    @property
+    def wired(self) -> bool:
+        return bool(self.connected and self.receiver is None)
+
+    def show_receiver_charge(self, level):
+        self.charge.setText(f"{level}%")
+        self.charge.setAccessibleName(self.charge.text())
+
+    def update_background(self):
+        if self.worker and self.worker.continuous:
+            return
+        try:
+            active = bool(background.load().profile)
+        except (ValueError, OSError) as exc:
+            self.message(str(exc), True)
+            active = False
+        self.stop_mix.setVisible(active)
+        self.stop_mix.setEnabled(not self.worker)
+        self.stop_mix.setToolTip(tr("Stop background lighting and keep the battery shortcut"))
+
+    def stop_playback(self):
+        if self.worker:
+            if self.worker.continuous:
+                self.lights.stop_preview.set()
+            return
+        try:
+            background.stop_motion()
+        except (ValueError, OSError) as exc:
+            self.message(str(exc), True)
+            return
+        self.update_background()
+        self.message(tr("Background playback stopped."))
+
+    def edit_background(self, *, wireless=False):
+        try:
+            configure(self, wireless=wireless)
+        except (OSError, ValueError) as exc:
+            self.message(str(exc), True)
+
     def check_charge(self):
+        self.detect()
+        peer = self.receiver
+
         def show(level):
+            if self.receiver != peer:
+                return
+            if peer:
+                self.show_receiver_charge(level)
+                self.message(tr("Battery reported by the keyboard over 2.4 GHz."))
+                return
             self.charge.setText(battery_text(level))
             self.charge.setAccessibleName(self.charge.text())
             self.message(tr("The keyboard reports a battery range. Click again to refresh."))
 
-        self.run(tr("Checking battery…"), read_charge, show)
+        task = partial(radio.read_charge, peer) if peer else read_charge
+        self.run(tr("Checking battery…"), task, show, receiver=peer)
 
     def detect(self):
         if self.worker:
             return
+        peer = None
         try:
             port = find_port()
             reason = ""
         except (UsbError, OSError) as exc:
             port = None
             reason = str(exc)
-        if self.revision == (port, reason):
+            try:
+                peer = radio.find_receiver()
+                if peer:
+                    reason = ""
+            except (radio.RadioError, OSError) as error:
+                reason = str(error)
+        if self.revision == (port or peer, reason):
             return
-        self.revision = (port, reason)
-        self.connected = bool(port)
-        self.connection.setText("●  USB" if port else tr("○  Offline"))
-        self.connection.setProperty("offline", not port)
+        self.revision = (port or peer, reason)
+        self.receiver = peer
+        self.connected = bool(port or peer)
+        status = tr("●  2.4 GHz") if peer else "●  USB"
+        self.connection.setText(status if self.connected else tr("○  Offline"))
+        self.connection.setProperty("offline", not self.connected)
         repolish(self.connection)
-        self.connection.setToolTip(os.fsdecode(port) if port else reason)
+        tip = tr("Receiver detected. Tap Shift to wake the keyboard before applying changes.")
+        self.connection.setToolTip(tip if peer else os.fsdecode(port) if port else reason)
         self.charge.setText(tr("Battery"))
         self.charge.setAccessibleName(self.charge.toolTip())
-        for control in (self.lights.test, self.lights.apply, self.lights.read, self.charge):
-            control.setEnabled(self.connected)
+        self.lights.snapshot = None
+        self.lights.refresh_action()
+        self.lights.update_hint()
         self.update_availability()
-        self.message(reason, not port)
-        if not port:
-            self.lights.snapshot = None
+        self.message(reason, not self.connected)
 
     def update_availability(self):
-        idle = self.worker is None and self.connected
+        idle = self.worker is None and bool(self.connected)
         self.lights.update_still_button()
+        self.charge.setEnabled(idle)
+        self.display.clock_button.setEnabled(idle)
         for control in (
-            self.charge,
             self.mapping.send,
             self.macros.send_macros,
             self.macros.send_layer,
-            self.display.clock_button,
         ):
-            control.setEnabled(bool(idle))
-        self.display.send.setEnabled(bool(idle and self.display.frames))
+            control.setEnabled(idle and self.wired)
+        self.display.refresh_connection()
 
     def message(self, msg, error=False):
         self.flash.stop()
@@ -338,6 +401,7 @@ class Window(QWidget):
         finished=None,
         preview=False,
         continuous=False,
+        receiver=None,
     ):
         if self.worker:
             if self.worker.continuous:
@@ -346,6 +410,11 @@ class Window(QWidget):
         self.detect()
         if not self.connected:
             self.message(self.revision[1], True)
+            return False
+        if receiver != self.receiver:
+            self.message(
+                tr("Check the connection. This action needs the original device."), True
+            )
             return False
         self.worker = Worker(task, preview, continuous, progress)
         if finished is not None:
@@ -356,6 +425,9 @@ class Window(QWidget):
         if continuous:
             self.connection.hide()
             self.stop_mix.setEnabled(True)
+            self.stop_mix.setToolTip(
+                tr("Stop USB playback and restore the previous lighting")
+            )
             self.stop_mix.show()
             self.lights.set_running(True)
         elif preview:
@@ -363,6 +435,7 @@ class Window(QWidget):
         else:
             self.pages.setEnabled(False)
         if not continuous:
+            self.stop_mix.setEnabled(False)
             for item in self.nav.buttons():
                 item.setEnabled(False)
         self.message(msg)
@@ -387,6 +460,7 @@ class Window(QWidget):
             item.setEnabled(True)
         self.detect()
         self.update_availability()
+        self.update_background()
         if worker.error:
             self.message(worker.error, True)
         else:
@@ -401,7 +475,7 @@ class Window(QWidget):
                 self.closing = True
                 self.lights.stop_preview.set()
             else:
-                self.message(tr("Wait for the USB transfer to finish."), True)
+                self.message(tr("Wait for the transfer to finish."), True)
             event.ignore()
             return
         if self.display.decoder is not None:

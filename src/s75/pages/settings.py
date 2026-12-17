@@ -96,7 +96,7 @@ class Settings(QDialog):
         foot.addStretch()
         foot.addWidget(button(tr("Cancel"), self.reject))
         self.write_button = button(tr("Write…"), self.send, "primary")
-        self.write_button.setEnabled(bool(host.connected and not host.worker))
+        self.write_button.setEnabled(bool(host.wired and not host.worker))
         foot.addWidget(self.write_button)
         root.addLayout(foot)
         self.path = DATA / "settings.json"

@@ -10,9 +10,10 @@ from s75.i18n import tr
 
 SIZE = (135, 240)
 CHUNK = 4096
-
-
-MAX_FRAMES = 141
+HEADER_SIZE = 256
+FRAME_SIZE = SIZE[0] * SIZE[1] * 2
+SLOT_SIZE = 0x1000000 - 0x750000
+MAX_FRAMES = (SLOT_SIZE - HEADER_SIZE) // FRAME_SIZE
 MAX_PIXELS = 32_000_000
 IMAGE_FORMATS = ("GIF", "PNG", "JPEG", "WEBP")
 DisplayFrame: TypeAlias = tuple[Image.Image, int]
@@ -61,10 +62,12 @@ def rgb565_le(frame: Image.Image) -> bytes:
     return Image.merge("LA", (low, high)).tobytes()
 
 
-def encode(frames: Sequence[DisplayFrame]) -> bytearray:
+def encode(frames: Sequence[DisplayFrame], *, chunk: int = CHUNK) -> bytearray:
     if not 1 <= len(frames) <= MAX_FRAMES:
-        raise ValueError(tr("Use between 1 and 141 frames."))
-    data = bytearray(b"\xff" * 256)
+        raise ValueError(tr("Use between 1 and {limit} frames.", limit=MAX_FRAMES))
+    if chunk not in (28, CHUNK):
+        raise ValueError("Invalid screen report size")
+    data = bytearray(b"\xff" * HEADER_SIZE)
     data[0] = len(frames)
     for index, (frame, ms) in enumerate(frames, 1):
         if type(ms) is not int or not 30 <= ms <= 500:
@@ -73,7 +76,9 @@ def encode(frames: Sequence[DisplayFrame]) -> bytearray:
             raise ValueError(tr("Invalid frame size."))
         data[index] = (ms + 1) // 2
         data.extend(rgb565_le(frame))
-    data.extend(b"\xff" * (-len(data) % CHUNK))
+    data.extend(b"\xff" * (-len(data) % chunk))
+    if len(data) > SLOT_SIZE:
+        raise ValueError(tr("Use between 1 and {limit} frames.", limit=MAX_FRAMES))
     return data
 
 
@@ -103,23 +108,26 @@ def upload(frames: Sequence[DisplayFrame], progress: Callable[[int], None]) -> N
             screen.close()
 
 
+def clock_packet(now: datetime) -> bytes:
+    return tagged(
+        [
+            0,
+            1,
+            0x5A,
+            now.year % 100,
+            now.month,
+            now.day,
+            now.hour,
+            now.minute,
+            now.second,
+            0,
+            (now.weekday() + 1) % 7,
+        ]
+    )
+
+
 def sync() -> str:
     with Controller() as c:
         now = datetime.now()
-        data = tagged(
-            [
-                0,
-                1,
-                0x5A,
-                now.year % 100,
-                now.month,
-                now.day,
-                now.hour,
-                now.minute,
-                now.second,
-                0,
-                (now.weekday() + 1) % 7,
-            ]
-        )
-        c.write(0x28, data, apply=False)
+        c.write(0x28, clock_packet(now), apply=False)
         return now.strftime("%H:%M")

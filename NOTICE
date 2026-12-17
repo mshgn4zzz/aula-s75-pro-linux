@@ -13,8 +13,9 @@ Additional protocol reference by tahmidxp96 (0BSD OR MIT).
 https://github.com/tahmidxp96/aula-s75-pro-web-driver
 
 Modified 2026-12-17. This version changes the desktop UI, Linux integration,
-USB transport, live RGB rendering, per-key editor, profile storage, media
-processing, documentation, tests and packaging.
+USB and 2.4 GHz transports, live RGB rendering, per-key editor, profile
+storage, background playback, media processing, documentation, tests and
+packaging.
 
 AULA and S75 Pro identify the supported hardware. This project is not
 affiliated with AULA or endorsed by the upstream authors. No firmware or

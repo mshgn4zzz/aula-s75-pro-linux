@@ -151,6 +151,9 @@ class Controller:
     _fast_frames = False
     _live_ack: bytes | None = None
 
+    def compact_frames(self, enabled: bool) -> None:
+        self._fast_frames = enabled
+
     def __enter__(self):
         lock = Path(os.environ.get("XDG_RUNTIME_DIR", Path.home())) / ".aula-studio-usb.lock"
         self.lock = lock.open("a")
@@ -254,12 +257,13 @@ class Controller:
             block = first
         else:
             return None
-        if (
-            not (valid_light_block(block) or (allow_empty and block == ERASED_LIGHT))
-            or int.from_bytes(end[4:8], "little") != sum(block) + 64 * 255
-        ):
+        if int.from_bytes(end[4:8], "little") != sum(block) + 64 * 255:
             return None
-        return block
+        if block[14:] == b"\xaa\x55" + b"\xff" * 48:
+            block = tagged(block[:14])
+        if valid_light_block(block) or (allow_empty and block == ERASED_LIGHT):
+            return block
+        return None
 
     def set_case(self, mode: int, *, keys: bytes | None = None) -> None:
         if type(mode) is not int or mode not in range(32, 37):

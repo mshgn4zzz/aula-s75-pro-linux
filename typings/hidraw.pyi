@@ -5,6 +5,7 @@ class Descriptor(TypedDict, total=False):
     interface_number: int
     product_string: str
     usage_page: int
+    usage: int
 
 def enumerate(vendor_id: int = ..., product_id: int = ...) -> list[Descriptor]: ...
 

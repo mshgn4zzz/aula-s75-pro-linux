@@ -14,7 +14,10 @@ def render(language: str, animate: bool):
 
     from s75 import app
     from s75.device import usb
+    from s75.pages.background import BackgroundDialog
+    from s75.pages.onboard import OnboardDialog
     from s75.pages.still import StillDialog
+    from s75.rgb.onboard import Onboard
     from s75.rgb.palette import GARLAND
     from s75.rgb.presets import studio_profile
     from s75.storage import DATA
@@ -75,6 +78,23 @@ def render(language: str, animate: bool):
         if not dialog.grab().save(str(OUTPUT / f"still-{language}.png")):
             raise OSError("Could not save frame dialog image")
         dialog.reject()
+        for name, view in (
+            ("onboard", OnboardDialog(window, Onboard.from_profile(lights.profile()))),
+            ("columns", BackgroundDialog(window, lights.profile(), wireless=True)),
+        ):
+            view.show()
+            if name == "onboard":
+                view.switch(0)
+            gui.processEvents()
+            view.timer.stop()
+            if name == "columns":
+                view.shortcut.setChecked(True)
+                view.timer.stop()
+                view.board.set_colors(view.motion.radio_frame(0.65).preview())
+            gui.processEvents()
+            if not view.grab().save(str(OUTPUT / f"{name}-{language}.png")):
+                raise OSError("Could not save dialog image")
+            view.reject()
         if animate:
             window.resize(980, 672)
             frames = []

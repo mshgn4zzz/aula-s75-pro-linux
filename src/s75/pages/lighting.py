@@ -10,12 +10,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from s75 import background
+from s75.device import radio
 from s75.device.lighting import LightUpload
 from s75.device.usb import Controller, read_colors
 from s75.geometry import RECTS, W
 from s75.i18n import tr
 from s75.layout import FN, KEYS
 from s75.pages.inspector import KeyEditor
+from s75.pages.onboard import choose_onboard
 from s75.pages.presets import PresetPanel
 from s75.pages.still import choose_frame
 from s75.rgb.names import BAR
@@ -124,6 +127,14 @@ class Lights(QWidget):
         bottom.addWidget(self.paint_bright)
         self.hint = label("", "muted", True)
         bottom.addWidget(self.hint, 1)
+        self.onboard = button(
+            tr("On keyboard"),
+            self.save_onboard,
+            "quiet",
+            "save",
+            tr("Keep the colors or a built-in effect after unplugging USB"),
+        )
+        bottom.addWidget(self.onboard)
         self.test = button(
             tr("Preview"),
             self.try_live,
@@ -184,6 +195,9 @@ class Lights(QWidget):
 
     def menu(self):
         menu = QMenu(self)
+        settings = menu.addAction(tr("Background playback…"), self.host.edit_background)
+        settings.setEnabled(not self.host.worker)
+        menu.addSeparator()
         if self.zone == 1:
             menu.addAction(tr("Example · Kaleidoscope, flow and flash"), self.mix_example)
             menu.addSeparator()
@@ -227,7 +241,7 @@ class Lights(QWidget):
                 }
                 menu.addAction(name, partial(self.load, data))
             menu.addSeparator()
-        if self.zone != 1 and self.presets.scene is None:
+        if self.zone != 1 and self.presets.scene is None and self.host.wired:
             menu.addAction(tr("Apply preset and case lighting…"), self.both)
             menu.addSeparator()
         menu.addAction(tr("Open profile…"), lambda: import_file(self, self.load))
@@ -323,6 +337,7 @@ class Lights(QWidget):
         self.changed()
 
     def _fit_tools(self):
+        self.paint_bright.title.setVisible(self.width() >= 970)
         if self.zone == 1:
             height = min(256, max(202, 202 + (self.window().height() - 600) // 2))
         else:
@@ -414,7 +429,7 @@ class Lights(QWidget):
             elif self.editor.selection and self.editor.count > 2:
                 text = tr("Select a color to edit. + adds one, − removes it.")
             elif self.effects:
-                text = tr("Animation plays over USB while Studio is open.")
+                text = tr("Use On keyboard to play without USB.")
             elif self.colors:
                 text = tr("Apply saves all 80 colors.")
             if not self.paint_bright.slider.value():
@@ -426,16 +441,58 @@ class Lights(QWidget):
             )
         if self.zone != 1:
             self.hint.setAlignment(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft)
+        if self.host.receiver:
+            if self.zone == 2:
+                text = tr(
+                    "Connect USB to change the case lighting without losing the key effect."
+                )
+            elif self.stream_scene() is not None:
+                if self.zone != 1 or not self.editor.selection or self.editor.count < 2:
+                    text = tr("The keyboard stores one effect or static colors.")
+            elif self.zone == 1 or not self.presets.animated:
+                text = tr("Apply saves to the keyboard over 2.4 GHz.")
         self.hint.setText(text)
 
     def refresh_action(self):
         mixed = self.stream_scene()
         self.update_still_button()
+        self.read.setVisible(not self.host.receiver)
+        self.read.setEnabled(
+            bool(self.host.wired and not self.running and not self.previewing)
+        )
+        bars = bool(self.host.receiver and mixed and not mixed.triggers and mixed.groups)
+        self.test.setVisible(
+            not self.running and self.zone != 2 and (not self.host.receiver or bars)
+        )
+        self.test.setEnabled(bool(self.host.wired or bars))
+        if not self.previewing:
+            self.test.setText(tr("Columns") if bars else tr("Preview"))
+            self.test.setAccessibleName(self.test.text())
+            self.test.setToolTip(
+                tr("Preview and start wireless columns in the background")
+                if bars
+                else tr("Try this effect for 3 seconds, then restore the previous lighting")
+            )
+        self.onboard.setVisible(bool(mixed and not self.host.receiver and not self.running))
+        self.onboard.setEnabled(self.host.wired and not self.previewing)
+        self.apply.setEnabled(
+            bool(
+                self.host.connected
+                and not self.previewing
+                and not (self.host.receiver and self.zone == 2)
+            )
+        )
         if self.running:
             title, glyph, tip = (
                 tr("Stop playback"),
                 "stop",
                 tr("Restore previous lighting • Esc"),
+            )
+        elif mixed and self.host.receiver:
+            title, glyph, tip = (
+                tr("On keyboard"),
+                "save",
+                tr("Choose how the keyboard plays this without Studio"),
             )
         elif mixed:
             title, glyph, tip = (
@@ -445,7 +502,7 @@ class Lights(QWidget):
             )
         else:
             title, glyph, tip = tr("Apply"), "check", tr("Save to keyboard memory")
-        if mixed and mixed.triggers and not self.running:
+        if mixed and mixed.triggers and not self.running and self.host.wired:
             tip += tr(
                 ". Only selected S75 Pro keys trigger a reaction. Keystrokes are never saved."
             )
@@ -486,7 +543,7 @@ class Lights(QWidget):
             return
         self.host.detect()
         if not self.host.connected or self.host.revision is not revision:
-            self.host.message(tr("USB connection changed. The frame was not written."), True)
+            self.host.message(tr("Connection changed. The frame was not written."), True)
             return
         upload = LightUpload.static(selected, 5)
 
@@ -497,7 +554,57 @@ class Lights(QWidget):
             else:
                 self.host.message(tr("Frame sent. Couldn’t verify all 80 colors."), True)
 
-        self.host.run(tr("Writing lighting…"), upload.send, done)
+        self.send_upload(upload, done, revision)
+
+    def send_upload(self, upload, done, revision):
+        self.host.detect()
+        if self.host.revision is not revision or not self.host.connected:
+            self.host.message(tr("Connection changed. No lighting was written."), True)
+            return
+        peer = self.host.receiver
+
+        def write():
+            result = radio.write_light(peer, upload) if peer else upload.send()
+            if upload.keys is not None:
+                background.stop_motion()
+            return result
+
+        if not peer:
+            self.host.run(tr("Writing lighting…"), write, done)
+            return
+
+        def accepted(level):
+            if self.host.receiver == peer:
+                self.host.show_receiver_charge(level)
+            self.host.message(tr("The receiver acknowledged the lighting. Check the keys."))
+
+        self.host.run(
+            tr("Saving over 2.4 GHz…"),
+            write,
+            accepted,
+            receiver=peer,
+        )
+
+    def save_onboard(self):
+        if self.host.worker or not self.host.connected or not self.stream_scene():
+            return
+        revision = self.host.revision
+        upload = choose_onboard(self, self.profile())
+        if upload is None or self.host.closing:
+            return
+
+        def done(colors):
+            self.snapshot = colors
+            if colors is None:
+                self.host.message(
+                    tr("Command sent, but color readback failed. Check the keyboard."), True
+                )
+            else:
+                self.host.message(
+                    tr("Saved to the keyboard. Your animation stays in Studio.")
+                )
+
+        self.send_upload(upload, done, revision)
 
     def update_animation(self):
         playing = self.running and self.zone == self.playing_zone
@@ -681,6 +788,7 @@ class Lights(QWidget):
         for widget in [
             self.tools,
             self.paint_bright,
+            self.onboard,
             self.apply,
             self.read,
             self.profiles,
@@ -754,6 +862,11 @@ class Lights(QWidget):
             return
         if self.host.worker or self.zone == 2:
             return
+        if self.host.receiver:
+            self.host.edit_background(wireless=True)
+            return
+        if not self.host.wired:
+            return
         self.stop_preview.clear()
         self.pending_frame = None
         player = None
@@ -809,7 +922,7 @@ class Lights(QWidget):
             self.preview_frames = []
 
     def both(self):
-        if self.presets.scene is not None or self.zone == 1:
+        if self.presets.scene is not None or self.zone == 1 or not self.host.wired:
             return
         p = self.profile()
         if not confirm(
@@ -824,18 +937,22 @@ class Lights(QWidget):
             return
 
         upload = LightUpload.preset(p, include_case=True)
-        self.host.run(
-            tr("Writing both zones…"),
-            upload.send,
+        self.send_upload(
+            upload,
             lambda _: self.host.message(tr("Sent key and case lighting.")),
+            self.host.revision,
         )
 
     def commit(self):
         if self.running:
             self.stop_preview.set()
             return
+        revision = self.host.revision
         if self.stream_scene() is not None:
-            self.try_live(continuous=True)
+            if self.host.receiver:
+                self.save_onboard()
+            else:
+                self.try_live(continuous=True)
             return
         p = self.profile()
         if self.zone == 1 or (self.zone == 0 and self.presets.color_picker.multiple):
@@ -852,8 +969,19 @@ class Lights(QWidget):
             )
             upload = LightUpload.static(colors, p["brightness"])
         elif self.zone == 2:
+            if not self.host.wired:
+                return
             upload = LightUpload(case=p["bar"])
         else:
+            if self.host.receiver and not confirm(
+                self,
+                tr("Save to the S75 Pro receiver?"),
+                tr(
+                    "Use only the receiver paired with your S75 Pro. This replaces the key lighting with the selected built-in effect."
+                ),
+                tr("Save to keyboard"),
+            ):
+                return
             upload = LightUpload.preset(p)
 
         def done(colors):
@@ -871,4 +999,4 @@ class Lights(QWidget):
             else:
                 self.host.message(tr("Lighting written. Read back 80 key colors."))
 
-        self.host.run(tr("Writing lighting…"), upload.send, done)
+        self.send_upload(upload, done, revision)

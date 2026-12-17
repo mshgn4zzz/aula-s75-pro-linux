@@ -21,8 +21,8 @@ body:
   - type: input
     id: keyboard
     attributes:
-      label: Keyboard model, firmware if known, and USB connection
-      placeholder: AULA S75 Pro, wired USB
+      label: Keyboard model, firmware if known, and connection type
+      placeholder: AULA S75 Pro, wired USB or 2.4 GHz receiver
   - type: textarea
     id: reproduce
     attributes:

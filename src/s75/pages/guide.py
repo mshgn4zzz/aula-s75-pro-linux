@@ -49,6 +49,7 @@ def keyboard_page():
                 tr("Keys"),
                 [
                     ("Fn + Win", tr("Lock the Windows key")),
+                    ("Fn + Backspace", tr("Battery level · enable in Keys")),
                     ("Fn + Home / End", "Page Up / Page Down"),
                     ("Fn + Del", "Insert"),
                     ("Fn + U / I / O", "Print Screen / Scroll Lock / Pause"),
@@ -58,7 +59,7 @@ def keyboard_page():
                 tr("Connection and display"),
                 [
                     ("Fn + 1 / 2 / 3", tr("Bluetooth slot. Hold for 3 seconds to pair")),
-                    ("USB", tr("Use a USB data cable with Studio")),
+                    (tr("2.4 GHz"), tr("Use the paired USB receiver")),
                     (tr("Fn + knob"), tr("Hold to enter the display menu")),
                     (tr("Knob"), tr("Turn to choose, press to confirm")),
                 ],
@@ -116,11 +117,11 @@ def about_page():
     page = QWidget()
     layout = col(page, gap=12)
     device, content = panel()
-    content.addWidget(label(tr("USB connection"), "section"))
+    content.addWidget(label(tr("USB and 2.4 GHz"), "section"))
     content.addWidget(
         label(
             tr(
-                "Connect one S75 Pro in wired mode. If access is denied, check the udev rule and reconnect the cable. Run Studio as a regular user."
+                "USB takes priority. For 2.4 GHz, connect the paired receiver, unplug the cable and wake the keyboard. Check the udev rules if access is denied."
             ),
             "muted",
             True,
@@ -129,7 +130,7 @@ def about_page():
     content.addWidget(
         label(
             tr(
-                "Reactive effects need access to this keyboard’s input device. Studio opens it only during reactive playback and never saves keystrokes."
+                "Profiles → Background playback keeps a timed effect running after you close the window. Fn + Backspace uses a separate input filter. Studio never saves keystrokes."
             ),
             "muted",
             True,

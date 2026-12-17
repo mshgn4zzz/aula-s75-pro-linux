@@ -70,5 +70,10 @@ def configure_logging() -> None:
 
 
 def udev_rule(kind: str) -> str:
-    names = {"usb": "70-aula-s75pro.rules", "reactive": "70-aula-s75pro-reactive.rules"}
+    names = {
+        "usb": "70-aula-s75pro.rules",
+        "reactive": "70-aula-s75pro-reactive.rules",
+        "radio": "70-aula-s75pro-radio.rules",
+        "shortcut": "70-aula-s75pro-shortcut.rules",
+    }
     return (ROOT / "udev" / names[kind]).read_text(encoding="utf-8")

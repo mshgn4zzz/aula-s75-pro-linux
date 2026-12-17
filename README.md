@@ -1,76 +1,65 @@
 # S75 Studio for Linux
 
-[Русский](README.ru.md) · [Download 0.6.1](https://github.com/mshgn4zzz/aula-s75-pro-linux/releases/tag/v0.6.1) · [Linux tests](https://github.com/mshgn4zzz/aula-s75-pro-linux/actions/workflows/ci.yml) · [USB notes](docs/usb.md)
+[Русский](README.ru.md) · [Download 0.7.0](https://github.com/mshgn4zzz/aula-s75-pro-linux/releases/tag/v0.7.0) · [Linux tests](https://github.com/mshgn4zzz/aula-s75-pro-linux/actions/workflows/ci.yml) · [Device protocol](docs/usb.md)
 
-A desktop editor for the **AULA S75 Pro**. Click a key, choose a color or effect, and see the result on the keyboard. You can also edit both key layers, create macros and load an animation onto the small display. Runs locally in English or Russian.
+A local editor for the **AULA S75 Pro**. Set a color or effect on each key, save lighting to the keyboard, check the battery and send a GIF to the display. English and Russian are included.
 
 ![S75 Studio showing WASD selected, the Flow effect and three editable colors](docs/images/per-key-en.png)
 
 ## Compatibility
 
-This independent beta targets **one wired S75 Pro** with USB ID `0c45:800a`. Set the keyboard to USB mode and use a data cable. The editor works offline, including with the keyboard unplugged. Bluetooth, the 2.4 GHz receiver, the regular S75 and other models are outside the tested scope.
+This independent beta was [tested on one S75 Pro](docs/verification.md) with firmware 1.10 on CachyOS. Connect one keyboard at a time. USB takes priority. For 2.4 GHz, unplug the data cable, select the paired receiver and tap Shift to wake the keyboard. You can edit profiles offline. Bluetooth, the regular S75 and other models are outside the tested scope. The app does not flash firmware.
 
-Tested on a physical S75 Pro, firmware 1.10, on CachyOS. The [test notes](docs/verification.md) distinguish USB readback from simulated writes. The app does not flash firmware.
+| Feature | USB | 2.4 GHz receiver |
+| --- | --- | --- |
+| Built-in effects and static per-key colors | Save to keyboard | Save to keyboard |
+| Live effects | 80 independent RGB keys, including Garland | Optional moving columns with a limited palette |
+| Battery | Estimated range | Reported percentage |
+| Fn + Backspace battery meter | Assign once and use | Use the saved shortcut |
+| Display and clock | Full upload and local time | Experimental upload and local time |
+| Read colors, case mode, settings, layers and macros | Supported | Use USB |
 
 ## Install
 
-Use [uv](https://docs.astral.sh/uv/guides/tools/) for an isolated installation, or follow the [Python and pip instructions](docs/install.md). The wheel needs Python 3.11 or newer, Linux and the Qt platform libraries for your desktop.
+Use [uv](https://docs.astral.sh/uv/guides/tools/) for an isolated installation, or follow the [Python and pip instructions](docs/install.md). The wheel needs Linux, Python 3.11 or newer and the Qt platform libraries for your desktop.
 
 ```sh
-uv tool install --upgrade --python 3.13 https://github.com/mshgn4zzz/aula-s75-pro-linux/releases/download/v0.6.1/aula_s75_pro_linux-0.6.1-py3-none-any.whl
+uv tool install --upgrade --python 3.13 https://github.com/mshgn4zzz/aula-s75-pro-linux/releases/download/v0.7.0/aula_s75_pro_linux-0.7.0-py3-none-any.whl
 "$(uv tool dir --bin)/s75-studio" --install-launcher
 "$(uv tool dir --bin)/s75-studio" --diagnose
 ```
 
-Open **S75 Studio** in the application menu. If both interfaces show `OK`, you are ready. If access is denied, review and install the [USB rule](src/s75/udev/70-aula-s75pro.rules), then unplug and reconnect the cable.
+Open **S75 Studio** in the application menu. Run it as your own user. If Linux denies access, follow the instructions for [USB](docs/install.md#usb-access) or the [receiver](docs/install.md#receiver-access). Diagnostics only inspect interfaces and permissions. Studio verifies the keyboard model before sending changes through the receiver.
 
-```sh
-"$(uv tool dir --bin)/s75-studio" --udev-rule usb > 70-aula-s75pro.rules
-sudo install -m 0644 70-aula-s75pro.rules /etc/udev/rules.d/
-sudo udevadm control --reload-rules
-```
+## Choose where the effect runs
 
-Only installing a system rule needs administrator access. Run the app as your own user. [Optional input access](docs/install.md#reactive-effects) is needed for live effects that react to your typing. Garland works with the basic USB rule.
+- **On the keyboard**. Use **Apply** for a built-in effect, static colors or a gradient. For custom animations open **On keyboard**. Pick a named built-in effect with a single color or rainbow, or switch to **Static colors** for a layout made from your palette. **Still frame** stores a single moment from the timeline. These options work without a running computer.
+- **Over USB**. Choose **Lighting → Profiles → Garland · Violet and cyan** and click **Start**. Garland combines 18 effects and timed sparks. Edit while it runs and press Esc to stop. **Preview** plays briefly and restores the previous lighting. **Read colors** captures one frame in the per-key editor.
+- **After closing the window**. Open **Profiles → Background playback**, choose **From editor**, optionally enable **Start at login** and save. This works with animations that run without key presses. **Stop** ends background lighting and keeps the battery shortcut. Applying a different key lighting profile also ends background playback.
+- **Live on 2.4 GHz**. Choose **Columns** for a wave or a moving approximation of your animation. The receiver accepts 15 heights and two color choices per frame. The preview shows the limited palette. This mode consumes more battery. Leave it off to keep the keyboard's own lighting after unplugging.
+
+[Watch Garland](docs/images/garland-en.webp) · [Keyboard memory](docs/images/onboard-en.png) · [Wireless columns](docs/images/columns-en.png) · [Still frame](docs/images/still-en.png)
 
 ## Pick 2–8 colors per key
 
-1. Choose **Lighting → Per key**. Click one key, Ctrl-click several or drag across a group.
-2. Choose **2–8 colors**. Off and solid keys start cycling smoothly through the colors using Spectrum. Keys with an effect keep it. Pick another effect on the left at any time.
-3. Use **+** and **−** to add and remove colors. Double-click a numbered swatch for the picker, or select its number and use the hue strip or HEX field. Drag to reorder the colors.
-4. Click **Start** to play. Edit while it runs, then press **Esc** to stop.
+1. Open **Lighting → Per key**. Click one key, Ctrl-click several or drag across a group.
+2. Choose **2–8 colors**. Off and solid keys start cycling through the colors using Spectrum. Keys with an effect keep it. Pick another effect on the left at any time.
+3. Use **+** and **−** to add and remove colors. Double-click a swatch for the picker or select a number and use the hue strip or HEX field. Drag to reorder the colors.
+4. Save the editable JSON in **Profiles**. Flash runs through the palette during one keypress. Live reactions to typing need [optional input access](docs/install.md#reactive-effects).
 
 [See a full eight-color palette](docs/images/eight-colors-en.png)
 
-Flash runs through the palette during one keypress. When every key except Fn is reactive, **All** lets you change the group's palette while preserving Fn.
+## Battery shortcut
 
-## Try Garland
+Open **Keys → Fn + Backspace** with USB connected. Enable the meter, select F1–F10 or 1–0, save and confirm the binding. Studio checks the Fn layer before writing. A different existing assignment is preserved. The chord is stored on the keyboard. Displaying the meter requires the [background helper and input access](docs/install.md#battery-shortcut).
 
-Go to **Lighting → Profiles → Garland · Violet and cyan**. It combines 18 effects and timed sparks in a violet and cyan palette. Choose **Start** to play it.
+Hold the chord to see roughly 10% per lit key. Release to resume the active effect. Live playback continues on the next frame and the shortcut can be used again immediately. With onboard effects, the firmware can take several seconds to resume motion or clear a radio overlay. On 2.4 GHz, choosing 1–0 also lights F keys above the numbers. The **Battery** button works without the shortcut and leaves the display image in place.
 
-[Watch the animation](docs/images/garland-en.webp) · [See the controls](docs/images/garland-en.png)
+## Display and other controls
 
-### Wireless use
+**Display** accepts local GIF, PNG, JPEG and WebP files, up to 140 frames at 135 × 240. Preview, pause or scrub before confirming. Upload replaces the only slot. Keep your original file. Wireless uploads offer all frames, fewer frames with adjusted timing, or only the selected frame. A single frame took about 55 seconds on the tested receiver. For long animations use USB. Keep the computer awake and the connection stable until completion. **Sync clock** sets the local time and date.
 
-Studio streams Garland over a USB cable. Live playback through a 2.4 GHz receiver is unsupported. The [AULA Toolkit connection table](https://github.com/livvaa/AulaToolkit#what-works-over-which-connection) lists built-in effects and streaming separately.
-
-To keep **static lighting**, connect the keyboard over USB and click **Still frame** above the keyboard. [Scrub the timeline](docs/images/still-en.png) and click **Write frame**. This replaces all 80 key colors. The animation stays in Studio. Cancel to leave the stored colors alone.
-
-| Control | What happens |
-| --- | --- |
-| Preview | Plays briefly and restores the previous lighting. On some profiles the colors return first and motion resumes about five seconds later. |
-| Start | Streams live RGB over USB while the app stays open. Use this for mixed effects and custom animation palettes of 2–8 colors. |
-| Apply | Writes a built-in effect, static colors or a static gradient to keyboard memory. |
-| Read colors | Captures one frame of 80 colors in the per-key editor. It cannot recover an animation or a complete profile. |
-
-**Per key** supports Ctrl-click, drag selection, WASD, arrows, F1–F12 and the full board. Use Ctrl+C / Ctrl+V to copy settings and Ctrl+Z / Ctrl+Shift+Z to undo and redo. **Profiles** saves editable JSON files.
-
-## Other controls
-
-- **Case lighting** sends a native case mode. In single-color mode use Fn + / for color. Fn + Z changes the strip by the display. The firmware shortcuts are in the [AULA manual](https://www.aulastar.com/uploads/soft/20260612/1-260612163240251.pdf#page=4).
-- **Battery** requests an estimated charge range on demand. It leaves the display image in place. There is no verified command for displaying charge on the strip.
-- **Keys and macros** write whole layers or an entire macro library. Keep your project files. Open the layer file in Macros before adding bindings you want to keep together. Fn is reserved. The app cannot back up existing hardware keymaps.
-- **Display** accepts local GIF, PNG, JPEG and WebP files. Preview, pause or scrub up to 141 frames at 135 × 240, then confirm the upload. A new upload replaces the existing image. Keep the cable connected. **Sync clock** sets the local time and date.
-- **Help** includes the shortcut reference. Alt+1 through Alt+5 switch pages. The language menu takes effect at the next launch. Light and dark themes switch immediately.
+**Case lighting** changes the built-in mode. Use Fn + / for color and Fn + Z for the strip by the display. See the [AULA shortcut table](https://www.aulastar.com/uploads/soft/20260612/1-260612163240251.pdf#page=4). **Keys and macros** replace whole layers or an entire macro library. Keep your project files. Open the layer file in Macros before adding bindings you want to keep together.
 
 ## Development
 

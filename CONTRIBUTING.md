@@ -1,6 +1,6 @@
 # Contributing to S75 Studio
 
-English and Russian reports are welcome. Include the app version, Linux distribution, desktop, wired model, firmware if known, and steps to reproduce. `s75-studio --diagnose` checks both interfaces without sending a command. Remove usernames and other personal details from logs. Never post raw input events or private macros.
+English and Russian reports are welcome. Include the app version, Linux distribution, desktop, connection type, model, firmware if known, and steps to reproduce. `s75-studio --diagnose` checks USB and receiver access without sending a command. Remove usernames and other personal details from logs. Never post raw input events or private macros.
 
 ## Run locally
 
@@ -38,7 +38,8 @@ The suite runs Qt offscreen with temporary configuration and simulated USB devic
 | `src/s75/widgets` | Reusable controls, layout and keyboard drawing |
 | `src/s75/assets` | Theme, icons and Russian translations |
 | `src/s75/files.py` and `storage.py` | Bounded JSON I/O, atomic saves and draft conflict detection |
-| `src/s75/udev` | Separate rules for standard USB and optional reactive input |
+| `src/s75/udev` | Separate rules for USB, receiver control, shortcut and reactive input |
+| `src/s75/background.py` and `daemon.py` | User preferences, foreground priority and headless rendering |
 | `typings/hidraw.pyi` | Type signatures for the Linux HID functions used by the app |
 
 ## Engineering conventions

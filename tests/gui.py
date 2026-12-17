@@ -17,6 +17,12 @@ class StudioTest(unittest.TestCase):
 
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch("s75.background.SETTINGS", self.root / "background.json"))
+        self.enterContext(patch("s75.background.ensure_running"))
+        self.enterContext(patch("s75.power._sleep_lock", return_value=None))
+        self.enterContext(
+            patch("s75.background._entry", return_value=self.root / "login.desktop")
+        )
         self.device = FakeDevice()
         for name in ("lighting", "settings"):
             self.enterContext(patch(f"s75.pages.{name}.DATA", self.root))

@@ -32,6 +32,7 @@ class Mapping(QWidget):
         layers, self.layers = tabs(self, LAYERS, self.refresh)
         top.addLayout(layers)
         top.addStretch()
+        top.addWidget(button("Fn + Backspace", self.host.edit_background, "quiet", "battery"))
         top.addWidget(button(tr("Settings"), self.configure, "quiet", "settings"))
         top.addWidget(
             button(tr("Open"), lambda: import_file(self, self.load), "quiet", "open")

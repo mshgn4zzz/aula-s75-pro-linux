@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "aula-s75-pro-linux"
-version = "0.6.1"
+version = "0.7.0"
 description = "S75 Studio, a Linux desktop editor for the AULA S75 Pro keyboard"
 readme = "README.md"
 license = "GPL-3.0-or-later"

@@ -43,7 +43,17 @@ def static_packets(colors: Mapping[int, RGB], brightness: int) -> tuple[bytes, b
     return mode, rgb_block(colors)
 
 
+def protected_layer(data: bytes, fn: bool) -> bytes:
+    if fn:
+        from s75 import background
+        from s75.device.battery_key import with_shortcut
+
+        if background.load().shortcut:
+            return with_shortcut(data, True)
+    return data
+
+
 def apply_map(mapping: Mapping[int, int], fn: bool = False) -> None:
-    data = map_block(mapping)
+    data = protected_layer(map_block(mapping), fn)
     with Controller() as controller:
         controller.write(LAYER_OPS[fn], data)

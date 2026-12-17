@@ -1,7 +1,7 @@
 import struct
 from dataclasses import dataclass
 
-from s75.device.bindings import LAYER_OPS, map_block
+from s75.device.bindings import LAYER_OPS, map_block, protected_layer
 from s75.device.usb import Controller, UsbError
 from s75.i18n import tr
 from s75.layout import FN, KEYS, USAGES
@@ -133,11 +133,12 @@ class MacroUpload:
         return cls(data, layer, fn)
 
     def send(self) -> None:
+        layer = protected_layer(self.layer, self.fn) if self.layer is not None else None
         with Controller() as controller:
             controller.write(0x15, self.library, apply=False)
-            if self.layer is not None:
+            if layer is not None:
                 try:
-                    controller.write(LAYER_OPS[self.fn], self.layer)
+                    controller.write(LAYER_OPS[self.fn], layer)
                 except (OSError, UsbError) as exc:
                     raise UsbError(
                         tr("Macros written. The keyboard did not confirm the layer update.")

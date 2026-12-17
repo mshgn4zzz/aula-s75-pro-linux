@@ -44,6 +44,42 @@ class Distribution(unittest.TestCase):
         )
         self.assertEqual(list(self.home.iterdir()), [])
 
+    def test_background_with_no_preferences_needs_neither_a_display_nor_input_access(self):
+        state = self.home / "state"
+        result = self.run_cli(
+            "--background",
+            DISPLAY="",
+            WAYLAND_DISPLAY="",
+            XDG_RUNTIME_DIR=str(self.home),
+            XDG_STATE_HOME=str(state),
+        )
+        self.assertEqual(result, "")
+        self.assertFalse((self.home / "autostart").exists())
+        self.assertFalse((self.home / "aula-studio").exists())
+
+    def test_shortcut_rule_covers_only_consumer_endpoints(self):
+        rule = self.run_cli("--udev-rule", "shortcut")
+        self.assertEqual(rule.count('TAG+="uaccess"'), 3)
+        self.assertNotIn('"hidraw"', rule)
+        self.assertNotIn('=="00"', rule)
+        self.assertIn("SONiX AULA-S75Pro Consumer Control", rule)
+        self.assertEqual(rule.count('ENV{ID_USB_INTERFACE_NUM}=="02"'), 2)
+        self.assertNotIn("MODE=", rule)
+
+    def test_wireless_only_diagnostics_do_not_ask_for_a_cable(self):
+        out = io.StringIO()
+        from s75.device.radio import Receiver
+
+        receiver = Receiver(b"/dev/hidraw7", 0x05AC, 0x024F, 2, 1)
+        with (
+            patch("s75.device.radio.find_receiver", return_value=receiver),
+            patch.object(usb, "find_port", side_effect=usb.UsbError("plug in USB")),
+            redirect_stdout(out),
+        ):
+            self.assertEqual(main(["--diagnose"]), 0)
+        self.assertNotIn("plug in USB", out.getvalue())
+        self.assertIn("2.4 GHz  /dev/hidraw7", out.getvalue())
+
     def test_launcher_uses_the_installed_environment_and_packaged_icon(self):
         path = Path(self.run_cli("--install-launcher").strip())
         self.assertEqual(path, self.home / "applications/s75-studio.desktop")
@@ -80,9 +116,44 @@ class Distribution(unittest.TestCase):
             self.assertIn('TAG+="uaccess"', text)
         self.assertEqual(list(self.home.iterdir()), [])
 
+    def test_receiver_access_only_applies_to_the_configuration_interface(self):
+        output = subprocess.run(
+            [sys.executable, "-B", "-m", "s75", "--udev-rule", "radio"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(output.returncode, 0, output.stderr)
+        rule = output.stdout
+        self.assertIn('ATTRS{idVendor}=="05ac"', rule)
+        self.assertIn('ATTRS{idProduct}=="024f"', rule)
+        self.assertIn('ATTRS{product}=="2.4G Dongle"', rule)
+        lines = [line for line in rule.splitlines() if "TAG+=" in line]
+        self.assertEqual(len(lines), 1)
+        self.assertIn('ATTRS{bInterfaceNumber}=="03"', lines[0])
+        self.assertIn('SUBSYSTEM=="hidraw"', lines[0])
+        self.assertIn('TAG+="uaccess"', lines[0])
+        self.assertNotIn("MODE=", rule)
+
+    def test_receiver_setup_dry_run_never_requires_privileges(self):
+        helper = Path(__file__).resolve().parents[1] / "scripts" / "enable-radio.sh"
+        result = subprocess.run(
+            ["bash", str(helper), "--dry-run"],
+            cwd=self.home,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("70-aula-s75pro-radio.rules", result.stdout)
+        self.assertFalse(list(self.home.iterdir()))
+
     def test_diagnostics_do_not_open_or_claim_the_keyboard(self):
         out = io.StringIO()
         with (
+            patch("s75.device.radio.find_receiver", return_value=None),
             patch.object(
                 usb, "find_port", side_effect=[b"/dev/mock", usb.UsbError("missing")]
             ) as find,
@@ -129,7 +200,7 @@ from s75 import app
 from s75.device import usb
 from s75.rgb.palette import GARLAND
 qt = app.create_app()
-with patch.object(app, "find_port", side_effect=usb.UsbError("offline")), patch.object(usb, "open_port", side_effect=AssertionError):
+with patch.object(app, "find_port", side_effect=usb.UsbError("offline")), patch.object(app.radio, "find_receiver", return_value=None), patch.object(usb, "open_port", side_effect=AssertionError):
     window = app.Window()
     window.resize(850, 600)
     window.show()

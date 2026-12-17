@@ -46,7 +46,7 @@ class DisplayTests(unittest.TestCase):
         image = Image.new("RGB", display.SIZE, "green")
         for frames in (
             [],
-            [(image, 50)] * 142,
+            [(image, 50)] * 141,
             [(image, -20)],
             [(image, True)],
             [(image.convert("RGBA"), 100)],
@@ -67,7 +67,7 @@ class DisplayTests(unittest.TestCase):
         self.assertEqual(filled.getpixel((0, 0)), (120, 0, 0))
         self.assertEqual(fitted.getpixel((67, 120)), (120, 0, 0))
 
-    def test_gif_stops_after_frame_141(self):
+    def test_gif_stops_after_the_last_full_frame_in_display_memory(self):
         path = self.root / "many.gif"
         images = [Image.new("RGB", (2, 2), (i, 20, 20)) for i in range(142)]
         images[0].save(
@@ -75,9 +75,12 @@ class DisplayTests(unittest.TestCase):
         )
         frames, truncated = display.read_image(path, False)
         self.assertTrue(truncated)
-        self.assertEqual(len(frames), 141)
+        self.assertEqual(len(frames), 140)
         self.assertEqual([delay for _, delay in frames[:3]], [30, 500, 40])
-        self.assertEqual(frames[-1][0].getpixel((0, 0)), (140, 20, 20))
+        self.assertEqual(frames[-1][0].getpixel((0, 0)), (139, 20, 20))
+        self.assertLessEqual(len(display.encode(frames)), 0x1000000 - 0x750000)
+        with self.assertRaises(ValueError):
+            display.encode([*frames, frames[0]])
 
     def test_upload_abort_never_commits_partial_image(self):
         image = Image.new("RGB", display.SIZE, "white")
@@ -114,3 +117,44 @@ class DisplayTests(unittest.TestCase):
                 args.args[1][:11], bytes([0, 1, 90, 26, 12, day, 23, 59, 48, 0, weekday])
             )
             self.assertFalse(args.kwargs["apply"])
+
+
+class PowerSaving(unittest.TestCase):
+    def test_external_inhibitor_ends_even_if_the_desktop_service_is_not_running(self):
+        from s75 import power
+
+        with patch.object(power.shutil, "which", return_value="/bin/false"):
+            self.assertIsNone(power._sleep_lock())
+
+    def test_absent_inhibitor_does_not_spawn_a_child(self):
+        from s75 import power
+
+        with (
+            patch.object(power.shutil, "which", return_value=None),
+            patch.object(power.subprocess, "Popen", side_effect=AssertionError),
+            power.during_upload(),
+        ):
+            pass
+
+    def test_upload_keeps_an_inhibitor_only_until_transfer_ends(self):
+        from s75 import power
+
+        for fail in (True, False):
+            lock = Mock()
+            with patch.object(power, "_sleep_lock", return_value=lock):
+                try:
+                    with power.during_upload():
+                        lock.close.assert_not_called()
+                        if fail:
+                            raise UsbError("USB disconnected")
+                except UsbError:
+                    self.assertTrue(fail)
+            lock.close.assert_called_once_with()
+
+    def test_non_systemd_desktops_can_upload_without_logind(self):
+        from s75 import power
+
+        transfer = Mock()
+        with patch.object(power, "_sleep_lock", return_value=None), power.during_upload():
+            transfer()
+        transfer.assert_called_once_with()

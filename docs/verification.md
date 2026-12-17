@@ -1,43 +1,60 @@
-# Verification for 0.6.1
+# Verification for 0.7.0
 
-Tested on 17 December 2026. These observations apply to one wired AULA S75 Pro, firmware 1.10, on CachyOS x86-64. They do not establish compatibility with every hardware revision.
+Tested on 17 December 2026 on one AULA S75 Pro with firmware 1.10, USB `0c45:800a`, a paired `05ac:024f` receiver and CachyOS x86-64. These results cover this specific setup.
 
-## Physical keyboard
+## Physical receiver
 
-The opt-in test used an offscreen Qt window, isolated profiles, synthetic key pulses and a transport guard that rejects persistent writes. The real keyboard received temporary RGB frames. The test read back all 80 RGB values on sampled frames, checked each restored snapshot, then compared the saved lighting block before and after the entire run.
+| Check | Observation |
+| --- | --- |
+| Identity and battery | Model response matched the S75 Pro. The receiver reported 100%. This does not establish charge accuracy. |
+| Temporary lighting | 100 column reports were acknowledged in 6.50 s. A person at the keyboard confirmed a moving wave. |
+| Persistent lighting | The receiver acknowledged the mode and 21 color reports. The alternating layout was confirmed visually. After switching to USB, all 80 keys matched the requested colors within two PWM levels. |
+| Display | One 135 × 240 still image used 2,324 data reports and took 55.08 s. The image was confirmed on the keyboard. |
+| Shortcut | A physical Fn + Backspace hold was detected on the receiver with the dedicated event filter. The initial meter lit the digits and the F row above them. |
+
+The full 120-frame animation was restored over USB in 214.52 s using 1,899 payload blocks. A complete 120-frame **wireless** upload was not attempted. Its roughly 110-minute estimate comes from the measured single-frame transfer. The image slot has no verified readback. The radio clock packet, alternate receiver ID and recovery from an interrupted image upload still need hardware testing.
+
+## Physical USB
+
+The shortcut change was verified by reading the Fn layer again. A physical hold and release were observed with the keyboard connected over USB and again over radio. After selecting F1–F10, the USB test compared all 80 RGB values with the expected indicator and returning animation across rapid repeats. Separate scripted holds tested a static keyboard layout, Flow and Garland. Each release returned to the matching layout or the next frame of that scene. No persistent lighting write occurred during those checks.
+
+A longer live session accepted 14,765 frames with no refused attempts. A separate background helper run sampled complete 80-key readbacks and yielded the device to foreground jobs. In the following opt-in test the hardware guard blocked persistent writes. The test used an offscreen Qt window, isolated profiles and synthetic presses for reactive effects.
 
 | Run | Accepted frames | Refused attempts | Sampled frames matching all keys |
 | --- | ---: | ---: | ---: |
-| Built-in effect preview | 32 | 0 | 3 |
+| Preset preview | 32 | 0 | 3 |
 | Per-key preview | 52 | 0 | 5 |
-| Mixed effects, live edit and stop | 169 | 0 | 16 |
+| Mixed effects, live edit and stop | 99 | 0 | 9 |
 | Flash, eight colors and synthetic presses on 79 keys | 52 | 0 | 5 |
-| Garland, live change from two to eight colors | 170 | 0 | 16 |
+| Garland, live change from two to eight colors | 100 | 0 | 10 |
 
-The previous animation resumed. The saved lighting block was unchanged. USB discovery and the battery request also succeeded. A battery response confirms that a bucket was returned, not the physical accuracy of the charge estimate.
-
-A separate repeat of the built-in preview saw one rejected transfer. The keyboard accepted all 32 frames and the restored snapshot matched. One exchange needed a retry, so the strict test stopped after that preview. The script now reports whether a rejection occurred during playback or restoration. The table shows the last complete run.
-
-This run did not read real keystrokes or overwrite the clock, display, lighting presets, case mode, settings, key layers or macro library. Their encoders, transport ordering and failure paths are tested with simulated devices. Physical persistence across a power cycle and those writes still need independent testing on a spare board.
+All five restored snapshots matched. The initial stored lighting was static and the saved block was unchanged at the end. Frame delivery times measure host transfers and acknowledgements. They do not measure switch travel or LED response time. The F-only radio threshold is covered by packet and layout tests. The physical receiver check above used the two-row threshold.
 
 ## Automated checks
 
-The still-frame dialog was tested with an emulated transport, including cancellation, reconnect and mismatched readback. A persistent upload followed by wireless use has not been tested on this keyboard.
+The offline suite covers USB rejection and recovery, receiver identity and checksum validation, disconnects, input filtering, rapid release and re-press, background handoff, per-key rendering, palette editing, concurrent drafts, keyboard navigation, media conversion, clock packets, interrupted transfers, packaging and localization. Layer and macro replacement, application settings and failure paths use simulated devices. The [Linux workflow](https://github.com/mshgn4zzz/aula-s75-pro-linux/actions/workflows/ci.yml) tests wheel installations without hardware.
 
-The offline suite covers USB rejection and recovery, validation before writes, bursty previews, input masks, per-key rendering, palette editing, profile migration, concurrent drafts, keyboard navigation, USB disconnects, clipboard operations, media decoding and interruption, clock packets, packaging and localization.
+Additional offscreen checks exercise English and Russian, both themes, USB and 2.4 GHz, scale factors 1, 1.5 and 2, and five window sizes between 850 × 600 and 1600 × 920.
 
-The installed wheel was tested with CPython 3.11, 3.13 and 3.14 using PySide6 Essentials 6.12.1, Pillow 13.0.0 and hidapi 0.16.0. A compatibility run used CPython 3.11, PySide6 Essentials 6.7.3, Pillow 10.3.0 and hidapi 0.14.0.post4. Prefer current dependency releases for day-to-day use. The [Linux workflow](https://github.com/mshgn4zzz/aula-s75-pro-linux/actions/workflows/ci.yml) tests fresh installations without USB access.
+## Reproduce the hardware checks
 
-To reproduce the physical test, review [the verification script](../scripts/verify_device.py), close other keyboard utilities and connect one S75 Pro by USB. From a checkout with the package installed in your active environment, run the read-only check first.
+Review [verify_device.py](../scripts/verify_device.py) and [verify_radio.py](../scripts/verify_radio.py). Close other keyboard utilities. From a checkout with the package installed in your active environment, connect one S75 Pro and use the read-only status check for its current connection.
 
 ```sh
 python scripts/verify_device.py
 ```
 
-The following opt-in command temporarily changes the key LEDs and includes animated flashes. It does not write the display or saved settings.
+For the receiver, disconnect the cable, select 2.4 GHz and tap Shift first.
 
 ```sh
-python scripts/verify_device.py --preview --seconds 10
+python scripts/verify_radio.py
 ```
 
-Frame counts during timed playback depend on USB latency. A busy response, a mismatched readback or an unverified restoration fails the run. The test prints counts and status without collecting raw USB dumps.
+The following opt-in commands temporarily change the key LEDs and include animated flashes. Use only the command for your current connection. Neither writes the display or saved settings.
+
+```sh
+python scripts/verify_device.py --preview --seconds 6
+python scripts/verify_radio.py --columns
+```
+
+Frame counts during timed playback depend on latency. The wired test checks readbacks and restoration. The radio test checks acknowledgements and needs visual confirmation. Neither script collects raw input events.

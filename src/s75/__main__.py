@@ -6,30 +6,48 @@ from s75 import __version__
 
 
 def diagnose() -> int:
+    from s75.device.radio import RadioError, find_receiver
     from s75.device.usb import PID, VID, UsbError, find_port
 
     print(f"S75 Studio {__version__}  ·  AULA S75 Pro  ·  {VID:04x}:{PID:04x}")
-    result = 0
+    status = []
+    ready = 0
     for interface, label in ((3, "Control"), (2, "Display")):
         try:
             path = find_port(interface)
-            print(f"{label}  {os.fsdecode(path)}  OK")
+            status.append(f"{label}  {os.fsdecode(path)}  OK")
+            ready += 1
         except (UsbError, OSError) as exc:
-            print(f"{label}  {exc}")
-            result = 1
-    return result
+            status.append(f"{label}  {exc}")
+    try:
+        receiver = find_receiver()
+    except (OSError, RadioError) as exc:
+        print(f"2.4 GHz  {exc}")
+    else:
+        if receiver:
+            if ready:
+                print(*status, sep="\n")
+            print(f"2.4 GHz  {os.fsdecode(receiver.path)}  OK  (receiver access only)")
+            return 0
+    print(*status, sep="\n")
+    return int(ready < 2)
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="s75-studio", description="Configure an AULA S75 Pro keyboard over USB."
+        prog="s75-studio", description="Configure an AULA S75 Pro over USB or 2.4 GHz."
     )
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--version", action="version", version=f"S75 Studio {__version__}")
     actions.add_argument(
+        "--background",
+        action="store_true",
+        help="run enabled lighting and battery shortcut features without a window",
+    )
+    actions.add_argument(
         "--diagnose",
         action="store_true",
-        help="check USB discovery and permissions without opening a device",
+        help="check wired and receiver permissions without sending any commands",
     )
     actions.add_argument(
         "--install-launcher",
@@ -38,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     actions.add_argument(
         "--udev-rule",
-        choices=("usb", "reactive"),
+        choices=("usb", "reactive", "radio", "shortcut"),
         help="print a Linux udev rule without installing it",
     )
     parser.add_argument(
@@ -67,9 +85,14 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
 
+    configure_logging()
+    if args.background:
+        from s75.daemon import run
+
+        return run()
+
     from s75.app import Window, create_app
 
-    configure_logging()
     app = create_app()
     window = Window()
     window.show()

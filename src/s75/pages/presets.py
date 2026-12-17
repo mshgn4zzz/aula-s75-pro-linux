@@ -205,7 +205,7 @@ class PresetPanel(QFrame):
             if self.scene and self.scene.triggers:
                 return tr("Reactive palette. Start listens for key presses on this S75 Pro.")
             return tr(
-                "Live animation needs Studio and a USB cable. Save a still frame for wireless use."
+                "USB plays the full animation. On keyboard saves a built-in effect or static colors."
             )
         if self.color_picker.multiple:
             return tr("Apply saves the gradient to all 80 keys.")

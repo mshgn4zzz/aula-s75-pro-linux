@@ -261,7 +261,10 @@ def main():
         os.environ.update(
             QT_QPA_PLATFORM="offscreen", XDG_CONFIG_HOME=temp, S75_LANGUAGE="en"
         )
-        verify(args.seconds if args.preview else 0)
+        from s75.background import foreground
+
+        with foreground():
+            verify(args.seconds if args.preview else 0)
 
 
 if __name__ == "__main__":

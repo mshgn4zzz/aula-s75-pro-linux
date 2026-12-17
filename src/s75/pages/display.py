@@ -1,4 +1,6 @@
 import logging
+import time
+from math import ceil
 from pathlib import Path
 
 from PIL import Image
@@ -13,14 +15,27 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from s75.device.display import SIZE, DisplayFrame, read_image, sync, upload
+from s75.device import radio, radio_display
+from s75.device.display import MAX_FRAMES, SIZE, DisplayFrame, read_image, sync, upload
 from s75.i18n import tr
+from s75.power import during_upload
 from s75.widgets.colors import Track
 from s75.widgets.common import Combo, button, col, confirm, label, panel, row, rule
 from s75.widgets.icons import icon
 from s75.widgets.theme import set_symbol
 
 EXTENSIONS = {".gif", ".png", ".jpg", ".jpeg", ".webp"}
+RADIO_SECONDS_PER_BLOCK = 0.0237
+
+
+def duration(seconds: float) -> str:
+    if seconds < 60:
+        return tr("{n} s", n=ceil(seconds))
+    return tr("{n} min", n=ceil(seconds / 60))
+
+
+def estimate(frame_count: int) -> str:
+    return duration(radio_display.block_count(frame_count) * RADIO_SECONDS_PER_BLOCK)
 
 
 class Decoder(QThread):
@@ -54,6 +69,9 @@ class Display(QWidget):
         super().__init__()
         self.host = host
         self.frames = []
+        self.versions: dict[int, list[DisplayFrame]] = {}
+        self.wireless = False
+        self.transfer_started = 0.0
         self.path = None
         self.decoder: Decoder | None = None
         self.pending = False
@@ -124,7 +142,10 @@ class Display(QWidget):
         settings.addWidget(label(tr("Keyboard display"), "title"))
         settings.addWidget(
             label(
-                tr("GIF, PNG, JPEG or WebP. Up to 141 frames at 135 × 240 pixels."),
+                tr(
+                    "GIF, PNG, JPEG or WebP. Up to {limit} frames at 135 × 240 pixels.",
+                    limit=MAX_FRAMES,
+                ),
                 "muted",
                 True,
             )
@@ -141,6 +162,14 @@ class Display(QWidget):
         line.addWidget(self.fit, 1)
         self.fit.setMinimumWidth(152)
         form.addLayout(line)
+        self.sampling = Combo()
+        self.sampling.setAccessibleName(tr("Frames to upload"))
+        self.sampling.currentIndexChanged.connect(self.choose_version)
+        self.sampling.hide()
+        form.addWidget(self.sampling)
+        self.estimate = label("", "muted", True)
+        self.estimate.hide()
+        form.addWidget(self.estimate)
         self.progress = QProgressBar()
         self.progress.setTextVisible(False)
         self.progress.setValue(0)
@@ -162,10 +191,16 @@ class Display(QWidget):
         return settings
 
     def clock(self):
+        peer = self.host.receiver
+
+        def send():
+            return radio.sync_clock(peer) if peer else sync()
+
         self.host.run(
             tr("Syncing clock…"),
-            sync,
+            send,
             lambda stamp: self.host.message(tr("Clock synced at {stamp}.", stamp=stamp)),
+            receiver=peer,
         )
 
     def pick(self):
@@ -207,6 +242,9 @@ class Display(QWidget):
         self.progress.hide()
         self.transport.hide()
         self.frames = []
+        self.versions.clear()
+        self.sampling.hide()
+        self.estimate.hide()
         self.index = 0
         self.send.setEnabled(False)
         self.filename.setText(tr("Preparing preview…"))
@@ -246,14 +284,64 @@ class Display(QWidget):
         )
         self.filename.setText(
             tr("{name}  ·  Frames: {count}", name=short, count=len(self.frames))
-            + (tr(" (first 141)") if truncated else "")
+            + (tr(" (first {limit})", limit=MAX_FRAMES) if truncated else "")
         )
         self.preview_stack.setCurrentIndex(1)
-        self.send.setEnabled(self.host.connected and not self.host.worker)
-        self.transport.setVisible(len(self.frames) > 1)
+        self.refresh_connection(reset=True)
+
+    @property
+    def playlist(self):
+        if self.wireless:
+            return self.versions.get(self.sampling.currentData(), self.frames)
+        return self.frames
+
+    def refresh_connection(self, *, reset=False):
+        wireless = bool(self.host.receiver)
+        self.send.setEnabled(
+            bool(self.frames and self.host.connected and not self.host.worker)
+        )
+        if not reset and self.wireless == wireless:
+            return
+        self.wireless = wireless
+        self.send.setText(tr("Upload over 2.4 GHz") if wireless else tr("Upload to keyboard"))
+        self.versions.clear()
+        with QSignalBlocker(self.sampling):
+            self.sampling.clear()
+            if wireless and len(self.frames) > 1:
+                self.sampling.addItem(tr("All frames ({count})", count=len(self.frames)), 1)
+                previous = len(self.frames)
+                for stride in (2, 4, 8):
+                    version = radio_display.sample_frames(self.frames, stride)
+                    if 1 < len(version) < previous:
+                        self.versions[stride] = version
+                        previous = len(version)
+                        self.sampling.addItem(
+                            tr("Fewer frames ({count})", count=previous), stride
+                        )
+                self.sampling.addItem(tr("Selected frame only"), 0)
+        self.sampling.setVisible(self.sampling.count() > 0)
+        self.estimate.setVisible(wireless and bool(self.frames))
+        if self.frames:
+            self.choose_version()
+
+    def choose_version(self):
+        still = self.wireless and self.sampling.currentData() == 0
+        frames = self.playlist
+        if not frames:
+            return
+        self.index = min(self.index, len(frames) - 1) if still else 0
+        self.transport.setVisible(len(frames) > 1)
         with QSignalBlocker(self.timeline):
-            self.timeline.setRange(0, len(self.frames) - 1)
-        self.pause(False)
+            self.timeline.setRange(0, len(frames) - 1)
+        self.play.setEnabled(not still)
+        self.pause(still)
+        if self.wireless:
+            self.estimate.setText(
+                tr(
+                    "Experimental · about {time}. Keep the receiver nearby.",
+                    time=estimate(1 if still else len(frames)),
+                )
+            )
 
     def pause(self, paused):
         self.paused = paused
@@ -270,15 +358,15 @@ class Display(QWidget):
         self.pause(True)
 
     def advance(self):
-        if self.frames:
-            self.index = (self.index + 1) % len(self.frames)
+        if self.playlist:
+            self.index = (self.index + 1) % len(self.playlist)
             self.animate()
 
     def animate(self):
         self.timer.stop()
-        if not self.frames:
+        if not self.playlist:
             return
-        frame, delay = self.frames[self.index]
+        frame, delay = self.playlist[self.index]
         width, height = SIZE
         pixels = frame.tobytes()
         image = QImage(pixels, width, height, width * 3, QImage.Format.Format_RGB888)
@@ -291,8 +379,8 @@ class Display(QWidget):
         self.preview.setPixmap(pixmap)
         with QSignalBlocker(self.timeline):
             self.timeline.setValue(self.index)
-        self.number.setText(f"{self.index + 1} / {len(self.frames)}")
-        if len(self.frames) > 1 and self.isVisible() and not self.paused:
+        self.number.setText(f"{self.index + 1} / {len(self.playlist)}")
+        if len(self.playlist) > 1 and self.isVisible() and not self.paused:
             self.timer.start(delay)
 
     def hideEvent(self, event):
@@ -301,23 +389,73 @@ class Display(QWidget):
     def showEvent(self, event):
         self.animate()
 
+    @Slot(int)
+    def report_progress(self, value: int):
+        self.progress.setValue(value)
+        if self.wireless and 0 < value < 100:
+            remaining = (time.monotonic() - self.transfer_started) * (100 - value) / value
+            self.estimate.setText(
+                tr("Sent {n}% · about {time} left", n=value, time=duration(remaining))
+            )
+
+    def end_upload(self):
+        self.progress.hide()
+        if self.wireless and self.frames:
+            count = 1 if self.sampling.currentData() == 0 else len(self.playlist)
+            self.estimate.setText(
+                tr(
+                    "Experimental · about {time}. Keep the receiver nearby.",
+                    time=estimate(count),
+                )
+            )
+
     def send_image(self):
-        if not self.frames or not confirm(
-            self,
-            tr("Replace display image?"),
-            tr(
-                "This will replace the image on your S75 Pro. Keep the cable connected until the transfer finishes."
-            ),
-            tr("Upload"),
-        ):
+        if not self.frames or not self.host.connected or self.host.worker:
             return
-        frames = tuple(self.frames)
+        revision = self.host.revision
+        peer = self.host.receiver
+        still = peer and self.sampling.currentData() == 0
+        frames = (self.playlist[self.index],) if still else tuple(self.playlist)
+        if peer:
+            title = tr("Replace the image over 2.4 GHz?")
+            text = tr(
+                "Experimental transfer, about {time}. This replaces the only image on your S75 Pro. Do not switch modes or let the PC sleep. An interruption may require reloading over USB.",
+                time=estimate(len(frames)),
+            )
+        else:
+            title = tr("Replace display image?")
+            text = tr(
+                "This will replace the image on your S75 Pro. Keep the cable connected until the transfer finishes."
+            )
+        if not confirm(self, title, text, tr("Upload")):
+            return
+        self.host.detect()
+        if self.host.revision is not revision or self.host.closing:
+            self.host.message(tr("Connection changed. The image was not sent."), True)
+            return
+
+        def transfer(report):
+            with during_upload():
+                if peer:
+                    return radio_display.upload(peer, frames, report)
+                return upload(frames, report)
+
+        def done(level):
+            if peer:
+                self.host.message(
+                    tr("All image packets acknowledged. Check the keyboard screen.")
+                )
+            else:
+                self.host.message(tr("Image uploaded."))
+
+        self.transfer_started = time.monotonic()
         if self.host.run(
             tr("Uploading image…"),
-            lambda report: upload(frames, report),
-            lambda _: self.host.message(tr("Image uploaded.")),
-            self.progress.setValue,
-            finished=self.progress.hide,
+            transfer,
+            done,
+            self.report_progress,
+            finished=self.end_upload,
+            receiver=peer,
         ):
             self.progress.setValue(0)
             self.progress.show()

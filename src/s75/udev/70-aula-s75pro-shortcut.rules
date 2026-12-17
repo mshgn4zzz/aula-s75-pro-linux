@@ -1,0 +1,3 @@
+SUBSYSTEM=="input", KERNEL=="event[0-9]*", ENV{ID_VENDOR_ID}=="0c45", ENV{ID_MODEL_ID}=="800a", ENV{ID_USB_INTERFACE_NUM}=="01", ATTRS{name}=="SONiX AULA-S75Pro Consumer Control", TAG+="uaccess"
+SUBSYSTEM=="input", KERNEL=="event[0-9]*", ENV{ID_VENDOR_ID}=="05ac", ENV{ID_MODEL_ID}=="024f", ENV{ID_USB_INTERFACE_NUM}=="02", ATTRS{name}=="2.4G Dongle|2.4G Dongle Keyboard", TAG+="uaccess"
+SUBSYSTEM=="input", KERNEL=="event[0-9]*", ENV{ID_VENDOR_ID}=="0c45", ENV{ID_MODEL_ID}=="fefe", ENV{ID_USB_INTERFACE_NUM}=="02", ATTRS{name}=="2.4G Dongle|2.4G Dongle Keyboard", TAG+="uaccess"
